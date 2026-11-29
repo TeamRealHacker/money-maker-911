@@ -161,10 +161,14 @@ class GlorpSim:
             spin = math.radians(cfg.glorp_spin * (1.0 + i * cfg.glorp_spin_step)) * direction
             self.rings.append(GlorpRing(i, radius, gap, gap0, spin))
 
-        # Start just inside the outer wall and fall through the upper half of the maze.
+        # Start inside the visible portrait field, not just inside the mathematical outer ring.
+        # The outer ring intentionally runs past the frame for the reference composition; spawning
+        # at outer-radius would put the comet above the video and make it look detached.
         r = cfg.glorp_ball_radius
-        a = -math.pi / 2 + self.rng.uniform(-0.10, 0.10)
-        start_r = outer - r * 1.8
+        a = math.radians(-68.0) + self.rng.uniform(-0.08, 0.08)
+        visible_start = min(cfg.width * 0.70, cfg.height * 0.40)
+        start_r = max(cfg.glorp_inner_radius + r * 3.0, visible_start)
+        start_r = min(outer - r * 2.5, start_r)
         pos = Point(self.cx + math.cos(a) * start_r, self.cy + math.sin(a) * start_r)
         vel = Point(self.rng.uniform(-65.0, 65.0), cfg.glorp_ball_speed)
         self.ball = Ball(Body(pos, vel), r)
@@ -221,7 +225,9 @@ class GlorpSim:
         return int(len(self.rings) * (0.97 + 0.03 * max(0.0, min(1.0, q))))
 
     def _gap_delta(self, ring: GlorpRing, angle: float) -> float:
-        centre = ring.gap0 + ring.angle
+        # pygame.draw.arc uses the opposite sign from atan2(y, x) on a screen surface. Keep the
+        # physics in screen coordinates so the ball can only pass through the opening the viewer sees.
+        centre = -(ring.gap0 + ring.angle)
         return (angle - centre + math.pi) % (2 * math.pi) - math.pi
 
     def _in_gap(self, ring: GlorpRing, angle: float, energy: float) -> bool:
@@ -257,9 +263,10 @@ class GlorpSim:
     def _clear_ring(self, ring: GlorpRing, emit: bool = True) -> None:
         if ring.escaped_vt is not None:
             return
-        # Make the next burst visibly align with the ball's current opening.
+        # Make the next burst visibly align with the ball's current opening. The negative sign
+        # mirrors pygame's arc angle convention used by GlorpRenderer.
         p = self.ball.body.position
-        ring.gap0 = math.atan2(p.y - self.cy, p.x - self.cx) - ring.angle
+        ring.gap0 = -math.atan2(p.y - self.cy, p.x - self.cx) - ring.angle
         ring.escaped_vt = self.vt
         self.cleared += 1
         self.last_clear_vt = self.vt
@@ -286,7 +293,7 @@ class GlorpSim:
                 continue
             if align:
                 p = self.ball.body.position
-                ring.gap0 = math.atan2(p.y - self.cy, p.x - self.cx) - ring.angle
+                ring.gap0 = -math.atan2(p.y - self.cy, p.x - self.cx) - ring.angle
             self._clear_ring(ring)
             left -= 1
             if self.finished_at is not None:
@@ -329,7 +336,9 @@ class GlorpSim:
         previous = Point(self.ball.body.position.x, self.ball.body.position.y)
         energy = self._energy()
         for ring in self.rings:
-            ring.angle += ring.spin * dt * (0.78 + 0.72 * energy)
+            # Music drives the rotation, not just the colour: quiet sections breathe, loud sections
+            # make the whole wedge travel faster without changing the authored composition.
+            ring.angle += ring.spin * dt * (0.55 + 1.45 * energy)
 
         # Gravity plus the song's body: louder sections push the ball into the chorus cascade.
         v = self.ball.body.velocity
@@ -356,15 +365,60 @@ class GlorpSim:
                 bounced = True
                 break
 
-        # Soft outer boundary: no matter the song or seed, the orb remains in the ring field.
+        # Keep the whole orb inside the visible ring field. The old check waited until the centre
+        # was one ball-radius outside the wall, so fast songs visibly launched the comet beyond it.
         p = self.ball.body.position
         d = math.hypot(p.x - self.cx, p.y - self.cy)
-        if d > self.cfg.glorp_outer_radius + self.ball.radius:
+        outer_safe = max(self.cfg.glorp_inner_radius + self.ball.radius * 2.0,
+                         self.cfg.glorp_outer_radius - self.ball.radius - self.cfg.glorp_ring_thickness)
+        if d > outer_safe:
             nx, ny = (p.x - self.cx) / max(1e-4, d), (p.y - self.cy) / max(1e-4, d)
-            self.ball.body.position = Point(self.cx + nx * (self.cfg.glorp_outer_radius - self.ball.radius),
-                                             self.cy + ny * (self.cfg.glorp_outer_radius - self.ball.radius))
-            if self.ball.body.velocity.x * nx + self.ball.body.velocity.y * ny > 0:
-                self.ball.body.velocity = Point(-self.ball.body.velocity.x, -self.ball.body.velocity.y)
+            self.ball.body.position = Point(self.cx + nx * outer_safe, self.cy + ny * outer_safe)
+            vn = self.ball.body.velocity.x * nx + self.ball.body.velocity.y * ny
+            if vn > 0:
+                self.ball.body.velocity = Point(self.ball.body.velocity.x - (1.0 + self.cfg.glorp_bounce) * vn * nx,
+                                                self.ball.body.velocity.y - (1.0 + self.cfg.glorp_bounce) * vn * ny)
+
+        # The dark centre is a visual void, not a place for the orb to disappear underneath the
+        # core layer. Reflect from its edge until the final shatter has cleared the field.
+        inner_safe = self.cfg.glorp_core_radius + self.ball.radius + self.cfg.glorp_ring_thickness
+        p = self.ball.body.position
+        d = math.hypot(p.x - self.cx, p.y - self.cy)
+        if d < inner_safe:
+            nx, ny = (p.x - self.cx) / max(1e-4, d), (p.y - self.cy) / max(1e-4, d)
+            self.ball.body.position = Point(self.cx + nx * inner_safe, self.cy + ny * inner_safe)
+            vn = self.ball.body.velocity.x * nx + self.ball.body.velocity.y * ny
+            if vn < 0:
+                self.ball.body.velocity = Point(self.ball.body.velocity.x - (1.0 + self.cfg.glorp_bounce) * vn * nx,
+                                                self.ball.body.velocity.y - (1.0 + self.cfg.glorp_bounce) * vn * ny)
+
+        # The mathematical outer ring intentionally extends beyond a portrait frame. Add a
+        # rectangular screen guard as well: otherwise a perfectly valid radial trajectory can put
+        # the comet and its glow behind the video's left or right edge before the next bounce.
+        # Leave room for the audio pulse in GlorpRenderer as well as the base orb and hairline.
+        frame_margin = self.ball.radius * 1.25 + self.cfg.glorp_ring_thickness
+        left, right = frame_margin, self.cfg.width - frame_margin
+        top, bottom = frame_margin, self.cfg.height - frame_margin
+        p = self.ball.body.position
+        vx, vy = self.ball.body.velocity.x, self.ball.body.velocity.y
+        if p.x < left:
+            p.x = left
+            if vx < 0:
+                vx = -vx * self.cfg.glorp_bounce
+        elif p.x > right:
+            p.x = right
+            if vx > 0:
+                vx = -vx * self.cfg.glorp_bounce
+        if p.y < top:
+            p.y = top
+            if vy < 0:
+                vy = -vy * self.cfg.glorp_bounce
+        elif p.y > bottom:
+            p.y = bottom
+            if vy > 0:
+                vy = -vy * self.cfg.glorp_bounce
+        self.ball.body.position = p
+        self.ball.body.velocity = Point(vx, vy)
 
         # Authored assist: a quiet build clears single rings slowly; the chorus clears a visible
         # 15-30 ring cascade. The physical gap alignment keeps it looking like a successful pass.

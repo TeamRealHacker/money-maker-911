@@ -1205,9 +1205,10 @@ class GlorpRenderer:
             if R <= 1:
                 continue
             centre = ring.gap0 + ring.angle
+            visible_centre = -centre  # pygame arc angles run opposite to screen-space atan2
             # Loud passages open the lips a little wider; the wedge remains the same authored
             # structure, but the uploaded song visibly breathes through it.
-            half = ring.gap * 0.5 * (1.0 + 0.18 * loud * cfg.glorp_visualizer)
+            half = ring.gap * 0.5 * (1.0 + 0.24 * loud * cfg.glorp_visualizer)
             rect = (int(self.cx - R), int(self.cy - R), max(2, int(2 * R)), max(2, int(2 * R)))
             base = self._ring_color(energy, ring.index)
             # pygame's arc primitive keeps the long wall genuinely continuous. The old short
@@ -1228,7 +1229,7 @@ class GlorpRenderer:
             for side in (-1.0, 1.0):
                 lip: list[tuple[float, float]] = []
                 for q in range(points + 1):
-                    aa = centre + side * (half + q * (0.025 + 0.010 * energy))
+                    aa = visible_centre + side * (half + q * (0.025 + 0.010 * energy))
                     falloff = 1.0 - q / (points + 2)
                     amp = (0.7 + 3.8 * loud) * cfg.glorp_visualizer * cfg.glorp_gap_wave * falloff
                     rr = R + amp * math.sin(q * 2.18 + ring.index * 0.23 + sim.vt * (8.0 + loud * 7.0)) * sc
@@ -1239,13 +1240,15 @@ class GlorpRenderer:
 
     def _draw_core(self, sim) -> None:
         cfg, sc, S = self.cfg, self.scale, self.surface
+        loud = min(1.0, sim.audio_energy * 0.78 + sim.audio_bass * 0.32)
         r = cfg.glorp_core_radius * sc
         # Opaque core sits on top of the inner rings, matching the reference's dark centrepiece.
         core = pygame.Surface((int(2 * r + 18 * sc), int(2 * r + 18 * sc)), pygame.SRCALPHA)
         c = core.get_width() // 2
         for q in range(5, 0, -1):
             rr = int(r + q * 4 * sc)
-            pygame.draw.circle(core, (1, 4, 14, max(2, 18 - q * 2)), (c, c), rr)
+            alpha = max(2, min(42, 14 - q * 2 + int(22 * loud)))
+            pygame.draw.circle(core, (1, 4, 14, alpha), (c, c), rr)
         pygame.draw.circle(core, (11, 5, 18, 255), (c, c), int(r))
         pygame.draw.circle(core, (184, 207, 224, 175), (c, c), int(r), max(1, int(1.15 * sc)))
         S.blit(core, (int(self.cx - c), int(self.cy - c)))
@@ -1292,8 +1295,11 @@ class GlorpRenderer:
             pygame.draw.circle(S, col, (int(tx * sc), int(ty * sc)), radius)
         speed = math.hypot(sim.ball.body.velocity.x, sim.ball.body.velocity.y)
         speed_k = min(1.0, speed / max(1.0, cfg.glorp_ball_speed * 1.8))
-        heat = max(sim.heat, speed_k * 0.25)
-        r = cfg.glorp_ball_radius * sc
+        energy = sim.audio_energy
+        bass = sim.audio_bass
+        pulse = 1.0 + 0.10 * energy + 0.08 * bass
+        heat = max(sim.heat, speed_k * 0.25, energy * 0.18)
+        r = cfg.glorp_ball_radius * sc * pulse
         for q in range(7, 0, -1):
             rr = r * (1.0 + q * 0.55)
             alpha = int(8 + 22 * cfg.glorp_ball_glow * (8 - q) / 7)

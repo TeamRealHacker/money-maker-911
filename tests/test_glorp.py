@@ -1,4 +1,5 @@
 """🔵 Glorp Countdown: dense, audio-reactive rings and an uploadable music track."""
+import math
 import os
 import wave
 from pathlib import Path
@@ -41,6 +42,37 @@ def test_glorp_reference_defaults_have_spacing_and_a_swept_opening():
     assert sim.rings[0].gap0 > sim.rings[-1].gap0
     assert cfg.glorp_watermark == "glorpsim"
     assert cfg.glorp_final_text == "which song next?"
+
+
+def test_glorp_ball_starts_inside_the_visible_portrait_field():
+    cfg = MergeConfig(mode="glorp", width=1080, height=1920)
+    sim = GlorpSim(cfg, seed=4)
+    p = sim.ball.body.position
+    assert 0 < p.x < cfg.width and 0 < p.y < cfg.height
+    assert cfg.glorp_inner_radius < math.hypot(p.x - sim.cx, p.y - sim.cy) < cfg.glorp_outer_radius
+
+
+def test_glorp_physics_gap_matches_the_drawn_gap():
+    cfg = MergeConfig(mode="glorp")
+    sim = GlorpSim(cfg, seed=4)
+    ring = sim.rings[0]
+    visible = -(ring.gap0 + ring.angle)
+    assert sim._in_gap(ring, visible, 0.0)
+    assert not sim._in_gap(ring, visible + np.pi, 0.0)
+
+
+def test_glorp_keeps_the_whole_ball_inside_the_field():
+    cfg = MergeConfig(mode="glorp", glorp_duration=4, max_seconds=4)
+    sim = GlorpSim(cfg, seed=7)
+    while not sim.done:
+        sim.step(1 / 30)
+        p = sim.ball.body.position
+        d = math.hypot(p.x - sim.cx, p.y - sim.cy)
+        margin = sim.ball.radius * 1.25 + cfg.glorp_ring_thickness
+        assert d + sim.ball.radius <= cfg.glorp_outer_radius + 1e-6
+        assert d >= cfg.glorp_core_radius + sim.ball.radius - 1e-6
+        assert margin - 1e-6 <= p.x <= cfg.width - margin + 1e-6
+        assert margin - 1e-6 <= p.y <= cfg.height - margin + 1e-6
 
 
 def test_old_glorp_saved_look_migrates_without_losing_music():
