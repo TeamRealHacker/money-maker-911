@@ -1281,9 +1281,26 @@ class GlorpRenderer:
         S.blit(sh, (x + max(1, int(2 * sc)), y + max(1, int(3 * sc))))
         S.blit(ts, (x, y))
         if cfg.glorp_watermark and sim.vt <= cfg.glorp_watermark_seconds:
+            fade = max(0.0, 1.0 - sim.vt / max(0.1, cfg.glorp_watermark_seconds))
             wm = self.f_small.render(cfg.glorp_watermark, True, (182, 204, 239))
-            wm.set_alpha(int(210 * max(0.0, 1.0 - sim.vt / max(0.1, cfg.glorp_watermark_seconds))))
-            S.blit(wm, (int(self.cx - wm.get_width() / 2), int(self.H * cfg.glorp_watermark_y)))
+            wm.set_alpha(int(155 * fade))
+            # The old percentage position landed on top of the countdown at portrait scale. Keep
+            # custom placement when it is safe, otherwise lift the label just above the core rim.
+            requested_y = int(self.H * cfg.glorp_watermark_y)
+            safe_y = int(self.cy - cfg.glorp_core_radius * self.scale - wm.get_height() - 8 * self.scale)
+            wm_y = max(int(6 * self.scale), min(requested_y, safe_y))
+            pad_x, pad_y = max(4, int(6 * self.scale)), max(2, int(3 * self.scale))
+            label = pygame.Surface((wm.get_width() + pad_x * 2, wm.get_height() + pad_y * 2), pygame.SRCALPHA)
+            label_rect = label.get_rect()
+            pygame.draw.rect(label, (3, 10, 24, int(105 * fade)), label_rect,
+                             border_radius=max(2, int(5 * self.scale)))
+            pygame.draw.rect(label, (108, 161, 190, int(75 * fade)), label_rect,
+                             width=max(1, int(self.scale)), border_radius=max(2, int(5 * self.scale)))
+            shadow = self.f_small.render(cfg.glorp_watermark, True, (1, 5, 15))
+            shadow.set_alpha(int(125 * fade))
+            label.blit(shadow, (pad_x + max(1, int(1.5 * self.scale)), pad_y + max(1, int(1.5 * self.scale))))
+            label.blit(wm, (pad_x, pad_y))
+            S.blit(label, (int(self.cx - label.get_width() / 2), wm_y - pad_y))
 
     def _draw_shockwaves(self, sim) -> None:
         S, sc = self.surface, self.scale
