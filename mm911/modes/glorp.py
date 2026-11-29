@@ -161,15 +161,15 @@ class GlorpSim:
             spin = math.radians(cfg.glorp_spin * (1.0 + i * cfg.glorp_spin_step)) * direction
             self.rings.append(GlorpRing(i, radius, gap, gap0, spin))
 
-        # Start inside the fully visible circular portrait field, not just inside the mathematical
-        # outer ring. The authored outer ring runs past the frame; using that radius here made the
-        # comet look detached even though its coordinates were technically inside the video rect.
+        # The reference places the comet inside the dark countdown core. Keeping it in that
+        # contained field makes the 810 readable and prevents it from looking detached from the
+        # composition, even though the authored hairline rings extend far beyond the portrait.
         r = cfg.glorp_ball_radius
         a = math.radians(-68.0) + self.rng.uniform(-0.08, 0.08)
-        visible_outer = self._visible_outer_radius()
-        visible_start = min(cfg.width * 0.40, cfg.height * 0.25, visible_outer - r * 2.5)
-        start_r = max(cfg.glorp_inner_radius + r * 3.0, visible_start)
-        start_r = min(outer - r * 2.5, visible_outer - r * 1.1, start_r)
+        core_safe = self._core_ball_radius()
+        start_r = min(core_safe * 0.72, core_safe - r * 1.1)
+        start_r = max(self._counter_clear_radius() + r * 1.2, start_r)
+        start_r = min(core_safe - r * 1.1, start_r)
         pos = Point(self.cx + math.cos(a) * start_r, self.cy + math.sin(a) * start_r)
         vel = Point(self.rng.uniform(-65.0, 65.0), cfg.glorp_ball_speed)
         self.ball = Ball(Body(pos, vel), r)
@@ -181,9 +181,16 @@ class GlorpSim:
         return max(r * 3.0 + self.cfg.glorp_ring_thickness + 8.0,
                    r * 1.25 + self.cfg.glorp_ring_thickness)
 
-    def _visible_outer_radius(self) -> float:
-        """Largest radius whose centre and visual cushion fit in the portrait frame."""
-        return min(self.cfg.width * 0.5, self.cy, self.cfg.height - self.cy) - self._frame_margin()
+    def _core_ball_radius(self) -> float:
+        """Largest safe centre radius while the full ball remains inside the dark core."""
+        return max(self.ball.radius * 1.25 if hasattr(self, "ball") else self.cfg.glorp_ball_radius * 1.25,
+                   self.cfg.glorp_core_radius - self.cfg.glorp_ball_radius - self.cfg.glorp_ring_thickness)
+
+    def _counter_clear_radius(self) -> float:
+        """Keep the comet beside the counter instead of painting over its digits."""
+        r = self.ball.radius if hasattr(self, "ball") else self.cfg.glorp_ball_radius
+        wanted = self.cfg.glorp_counter_size * 0.92 + r * 0.5
+        return min(max(r * 3.5, wanted), self._core_ball_radius() - r * 1.1)
 
     # ---------- song energy ----------
     def _energy(self, t: float | None = None) -> float:
@@ -376,38 +383,37 @@ class GlorpSim:
                 bounced = True
                 break
 
-        # Keep the whole orb inside the visible ring field. The old check waited until the centre
-        # was one ball-radius outside the wall, so fast songs visibly launched the comet beyond it.
+        # Keep the full orb inside the dark countdown core. The old boundary kept it outside the
+        # core, which is exactly the detached placement shown in the user's screenshot.
         p = self.ball.body.position
         d = math.hypot(p.x - self.cx, p.y - self.cy)
-        ring_safe = max(self.cfg.glorp_inner_radius + self.ball.radius * 2.0,
-                        self.cfg.glorp_outer_radius - self.ball.radius - self.cfg.glorp_ring_thickness)
-        # The outer ring is intentionally larger than the portrait. Cap the ball at the largest
-        # circular field that is actually visible, so it cannot sit outside the ring composition.
-        outer_safe = min(ring_safe, self._visible_outer_radius())
-        if d > outer_safe:
+        core_safe = self._core_ball_radius()
+        if d > core_safe:
             nx, ny = (p.x - self.cx) / max(1e-4, d), (p.y - self.cy) / max(1e-4, d)
-            self.ball.body.position = Point(self.cx + nx * outer_safe, self.cy + ny * outer_safe)
+            self.ball.body.position = Point(self.cx + nx * core_safe, self.cy + ny * core_safe)
             vn = self.ball.body.velocity.x * nx + self.ball.body.velocity.y * ny
             if vn > 0:
                 self.ball.body.velocity = Point(self.ball.body.velocity.x - (1.0 + self.cfg.glorp_bounce) * vn * nx,
                                                 self.ball.body.velocity.y - (1.0 + self.cfg.glorp_bounce) * vn * ny)
 
-        # The dark centre is a visual void, not a place for the orb to disappear underneath the
-        # core layer. Reflect from its edge until the final shatter has cleared the field.
-        inner_safe = self.cfg.glorp_core_radius + self.ball.radius + self.cfg.glorp_ring_thickness
+        # Leave a clear visual lane around the countdown digits. The comet remains inside the dark
+        # core, but it never crosses the centre where it would make 810 -> 0 hard to read.
         p = self.ball.body.position
         d = math.hypot(p.x - self.cx, p.y - self.cy)
-        if d < inner_safe:
-            nx, ny = (p.x - self.cx) / max(1e-4, d), (p.y - self.cy) / max(1e-4, d)
-            self.ball.body.position = Point(self.cx + nx * inner_safe, self.cy + ny * inner_safe)
+        counter_safe = self._counter_clear_radius()
+        if d < counter_safe:
+            if d < 1e-4:
+                nx, ny = 1.0, 0.0
+            else:
+                nx, ny = (p.x - self.cx) / d, (p.y - self.cy) / d
+            self.ball.body.position = Point(self.cx + nx * counter_safe, self.cy + ny * counter_safe)
             vn = self.ball.body.velocity.x * nx + self.ball.body.velocity.y * ny
             if vn < 0:
                 self.ball.body.velocity = Point(self.ball.body.velocity.x - (1.0 + self.cfg.glorp_bounce) * vn * nx,
                                                 self.ball.body.velocity.y - (1.0 + self.cfg.glorp_bounce) * vn * ny)
 
         # Keep a rectangular guard as a final fallback for unusual custom aspect ratios. The
-        # circular visible-field clamp above is the primary boundary for the standard portrait.
+        # contained-core clamp above is the primary boundary for the standard portrait.
         frame_margin = self._frame_margin()
         left, right = frame_margin, self.cfg.width - frame_margin
         top, bottom = frame_margin, self.cfg.height - frame_margin

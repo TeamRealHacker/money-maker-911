@@ -1267,10 +1267,14 @@ class GlorpRenderer:
         pygame.draw.circle(core, (11, 5, 18, 255), (c, c), int(r))
         pygame.draw.circle(core, (184, 207, 224, 175), (c, c), int(r), max(1, int(1.15 * sc)))
         S.blit(core, (int(self.cx - c), int(self.cy - c)))
+
+    def _draw_counter(self, sim) -> None:
+        """Draw the countdown above the orb so an orb inside the core never hides 810 -> 0."""
+        cfg, sc, S = self.cfg, self.scale, self.surface
         text = str(sim.counter)
         counter_col = color_or(cfg.glorp_counter_color, (245, 248, 255))
         ts = self.f_counter.render(text, True, counter_col)
-        # A tiny navy shadow keeps the number crisp on bright shockwaves.
+        # A tiny navy shadow keeps the number crisp on bright shockwaves and the comet.
         sh = self.f_counter.render(text, True, (0, 0, 0))
         sh.set_alpha(170)
         x, y = int(self.cx - ts.get_width() / 2), int(self.cy - ts.get_height() / 2)
@@ -1342,8 +1346,9 @@ class GlorpRenderer:
         S.blit(self.bg, (0, 0))
         self._draw_rings(sim)
         self._draw_shockwaves(sim)
-        self._draw_ball(sim)
         self._draw_core(sim)
+        self._draw_ball(sim)
+        self._draw_counter(sim)
         self._draw_particles(sim)
         cfg = self.cfg
         if sim.finished_at is not None:

@@ -46,14 +46,14 @@ def test_glorp_reference_defaults_have_spacing_and_a_swept_opening():
     assert cfg.glorp_final_text == "which song next?"
 
 
-def test_glorp_ball_starts_inside_the_visible_portrait_field():
+def test_glorp_ball_starts_inside_the_visible_countdown_core():
     cfg = MergeConfig(mode="glorp", width=1080, height=1920)
     sim = GlorpSim(cfg, seed=4)
     p = sim.ball.body.position
     assert 0 < p.x < cfg.width and 0 < p.y < cfg.height
     d = math.hypot(p.x - sim.cx, p.y - sim.cy)
-    assert cfg.glorp_inner_radius < d < cfg.glorp_outer_radius
-    assert d <= sim._visible_outer_radius() - cfg.glorp_ball_radius * 0.9
+    assert sim._counter_clear_radius() <= d <= sim._core_ball_radius()
+    assert d + sim.ball.radius <= cfg.glorp_core_radius + 1e-6
 
 
 def test_glorp_physics_gap_matches_the_drawn_gap():
@@ -73,9 +73,9 @@ def test_glorp_keeps_the_whole_ball_inside_the_field():
         p = sim.ball.body.position
         d = math.hypot(p.x - sim.cx, p.y - sim.cy)
         margin = sim._frame_margin()
+        assert d + sim.ball.radius <= cfg.glorp_core_radius + 1e-6
+        assert sim._counter_clear_radius() - 1e-6 <= d <= sim._core_ball_radius() + 1e-6
         assert d + sim.ball.radius <= cfg.glorp_outer_radius + 1e-6
-        assert d <= sim._visible_outer_radius() + 1e-6
-        assert d >= cfg.glorp_core_radius + sim.ball.radius - 1e-6
         assert margin - 1e-6 <= p.x <= cfg.width - margin + 1e-6
         assert margin - 1e-6 <= p.y <= cfg.height - margin + 1e-6
 
@@ -93,6 +93,18 @@ def test_glorp_music_changes_the_rendered_picture():
     quiet_render.close()
     loud_render.close()
     assert np.abs(loud_frame.astype(np.int16) - quiet_frame.astype(np.int16)).sum() > 1000
+
+
+def test_glorp_ball_is_visible_inside_the_core():
+    cfg = MergeConfig(mode="glorp", glorp_rings=32)
+    sim = GlorpSim(cfg, seed=8)
+    render = renderer_for(cfg, 0.25)
+    frame = pygame.surfarray.array3d(render.draw(sim))
+    render.close()
+    x = int(sim.ball.body.position.x * 0.25)
+    y = int(sim.ball.body.position.y * 0.25)
+    patch = frame[max(0, x - 3):x + 4, max(0, y - 3):y + 4]
+    assert patch.size and int(patch[:, :, 0].max()) > int(patch[:, :, 1].max())
 
 
 def test_old_glorp_saved_look_migrates_without_losing_music():
