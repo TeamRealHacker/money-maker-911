@@ -186,7 +186,13 @@ def check(cfg: MergeConfig, output_dir: str = "", ffmpeg_ok: bool | None = None,
                 "error", "Disk", f"target has {free_gb:.1f} GB free, but this {int(count)}-video export may need "
                 f"about {_fmt_mb(required_bytes)}",
                 "delete old MP4s, choose another drive, or lower resolution / length", "output_dir"))
-        elif free_bytes < max(2 * 1024 ** 3, int(required_bytes * 1.35)):
+        elif free_gb < 2:
+            # Keep the original safety rail: a nearly-full target can fill between preflight and
+            # FFmpeg's final mux even when this one estimate happens to fit.
+            items.append(_item(
+                "error", "Disk", f"only {free_gb:.1f} GB free on the target drive",
+                "delete old MP4s or choose another output drive before rendering", "output_dir"))
+        elif free_gb < 8 or free_bytes < int(required_bytes * 1.35):
             items.append(_item(
                 "warning", "Disk", f"{free_gb:.1f} GB free · reserve about {_fmt_mb(required_bytes)} for this export",
                 "leave headroom for FFmpeg's temporary file or choose a roomier drive", "output_dir"))
