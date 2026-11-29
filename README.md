@@ -67,6 +67,7 @@
 | 🔍 Picture quality (v0.6.0) | ✅ Full-resolution pictures, Lanczos in premultiplied alpha, sprites built at their exact on-screen size, crisp anti-aliased round balls / rims / containers, sharp HiDPI preview, BT.709 high-quality export |
 | 🔁 Duplicate checker | ✅ Perceptual hash of sampled frames, skips or flags look-alikes in a batch (and vs. the whole output folder) |
 | 🌀 Escape | ✅ **Working** (spinning rings with gaps, rising pitch per escape, ball wears / evolves through your pictures, shatter, ESCAPED! ending) |
+| 🔵 **Glorp Countdown** | ✅ **Working** — deep midnight dense rings, orange/red comet ball, 960 → 0 countdown, chorus-sized ring cascade, gap waveform driven by **any uploaded song**, final `which song next?` |
 | 🧱 Breaker | ✅ **Working** (6 brick patterns, tough bricks, rising pitch per brick, balls multiply, CLEARED! ending) |
 | 🥛 Glass Rush (v0.7.0) | ✅ Rings of glass crack with every hit and shatter one by one, pitch rising |
 | 👻 Ghost Escape (v0.8.0) | ✅ Escape in the dark: a ghost light follows the ball, the front ring turns ghost every few seconds<br><img src="docs/demo-ghost.gif" width="180"> |
@@ -133,44 +134,45 @@ Everything it can do in one place:
 |---|------|--------------|--------------|
 | 1 | 🍉 **Merge Evolution** ✅ | Items drop into a ring and merge up tiers until the Final Form | *"Will it reach the Final Form?"* |
 | 2 | 🌀 **Escape** ✅ | A ball bounces inside spinning rings with gaps and tries to escape | *"How fast can it escape?"* |
-| 3 | 🎵 **Rhythmic** ✅ | Every bounce plays the next note of a melody | *"Recognize this melody?"* |
-| 4 | ✏️ **Drawer** ✅ | The ball leaves a trail that draws a hidden picture | *"You know this one?"* |
-| 5 | ➕ **Accumulate** ✅ | Every bounce spawns a new ball until the screen fills | *"How many until it overflows?"* |
-| 6 | 👻 **Ghost Escape** ✅ | Dodge a ring of spikes that closes in | *"Can it dodge the trap?"* |
-| 7 | 🧱 **Breaker** ✅ | Balls smash through layered walls | *"Will the wall break?"* |
-| 8 | 🏢 **Glass Tower** ✅ | Balls crash down a tower of glass floors | *"How many floors survive?"* |
-| 9 | 🚩 **Flag Battle** ✅ | Country/team balls fight for territory | *"Which country wins?"* |
-| 10 | ⚔️ **Weapon Ball Battle** ✅ | Balls with swords, shields and HP bars fight to the last one | *"Who survives?"* |
-| 11 | 🥛 **Glass Rush** ✅ | Rings of glass crack layer by layer | *"Will the glass hold?"* |
-| 12 | 🏁 **Race** *(new)* | Balls race down a randomized obstacle course | *"Pick your winner!"* |
-| 13 | 🎯 **Plinko** *(new)* | Balls drop through pegs into prize slots | *"Where will it land?"* |
-| 14 | 🧲 **Gravity Flip** *(new)* | Gravity rotates every few seconds | *"Can it stay inside?"* |
-| 15 | 🐍 **Snake Grow** ✅ | A ball grows with every hit until it fills the arena | *"How big can it get?"* |
-| 16 | 💥 **Chain Reaction** *(new)* | One hit sets off a domino of explosions | *"Watch it all go!"* |
-| 17 | 🔢 **Countdown Survival** *(new)* | Last ball standing before the timer hits 0 | *"Will anyone survive 30s?"* |
-| 18 | 🧩 **Color Sort** *(new)* | Balls sort themselves into matching tubes | *"So satisfying…"* |
-| 19 | 🗳️ **Voting / Elimination** *(new)* | Viewers' picks battle in brackets | *"Comment who wins"* |
-| 20 | 🎳 **Bowling Strike** ✅ | A meme ball is thrown at a triangle of pins until every pin is down | *"Can it bowl a STRIKE?"* |
-| 21 | 🏗️ **Tower Stack** ✅ | A crane drops swinging blocks, the tower grows one note higher per block | *"How high can it go?"* |
-| 22 | 🫧 **Bubble Pop** ✅ | Your ball hunts rising bubbles and pops them one by one | *"Can it pop every bubble?"* |
-| 23 | 🕳️ **Hole Eater** ✅ | A glowing hole swallows drifting balls and grows with every bite | *"Can the hole eat them all?"* |
-| 24 | ♾️ **Infinite Zoom Physics Loop** ✅ | A meme cutout tumbles down neon stairs in a star space while the camera zooms forever — bounces get slower and deeper as it grows | *"How deep do the stairs go?"* |
-| 25 | 🪐 **Orbit 3D** ✅ (v0.28.0) | A real perspective tunnel — no GPU needed: the hoops nest to a vanishing point and the ball weaves through them one at a time | *"Can it fly through every hoop?"* |
+| 3 | 🔵 **Glorp Countdown** ✅ | Hundreds of midnight rings react to any uploaded song while an orange comet drops 960 to 0 | *"Which song next?"* |
+| 4 | 🎵 **Rhythmic** ✅ | Every bounce plays the next note of a melody | *"Recognize this melody?"* |
+| 5 | ✏️ **Drawer** ✅ | The ball leaves a trail that draws a hidden picture | *"You know this one?"* |
+| 6 | ➕ **Accumulate** ✅ | Every bounce spawns a new ball until the screen fills | *"How many until it overflows?"* |
+| 7 | 👻 **Ghost Escape** ✅ | Dodge a ring of spikes that closes in | *"Can it dodge the trap?"* |
+| 8 | 🧱 **Breaker** ✅ | Balls smash through layered walls | *"Will the wall break?"* |
+| 9 | 🏢 **Glass Tower** ✅ | Balls crash down a tower of glass floors | *"How many floors survive?"* |
+| 10 | 🚩 **Flag Battle** ✅ | Country/team balls fight for territory | *"Which country wins?"* |
+| 11 | ⚔️ **Weapon Ball Battle** ✅ | Balls with swords, shields and HP bars fight to the last one | *"Who survives?"* |
+| 12 | 🥛 **Glass Rush** ✅ | Rings of glass crack layer by layer | *"Will the glass hold?"* |
+| 13 | 🏁 **Race** *(new)* | Balls race down a randomized obstacle course | *"Pick your winner!"* |
+| 14 | 🎯 **Plinko** *(new)* | Balls drop through pegs into prize slots | *"Where will it land?"* |
+| 15 | 🧲 **Gravity Flip** *(new)* | Gravity rotates every few seconds | *"Can it stay inside?"* |
+| 16 | 🐍 **Snake Grow** ✅ | A ball grows with every hit until it fills the arena | *"How big can it get?"* |
+| 17 | 💥 **Chain Reaction** *(new)* | One hit sets off a domino of explosions | *"Watch it all go!"* |
+| 18 | 🔢 **Countdown Survival** *(new)* | Last ball standing before the timer hits 0 | *"Will anyone survive 30s?"* |
+| 19 | 🧩 **Color Sort** *(new)* | Balls sort themselves into matching tubes | *"So satisfying…"* |
+| 20 | 🗳️ **Voting / Elimination** *(new)* | Viewers' picks battle in brackets | *"Comment who wins"* |
+| 21 | 🎳 **Bowling Strike** ✅ | A meme ball is thrown at a triangle of pins until every pin is down | *"Can it bowl a STRIKE?"* |
+| 22 | 🏗️ **Tower Stack** ✅ | A crane drops swinging blocks, the tower grows one note higher per block | *"How high can it go?"* |
+| 23 | 🫧 **Bubble Pop** ✅ | Your ball hunts rising bubbles and pops them one by one | *"Can it pop every bubble?"* |
+| 24 | 🕳️ **Hole Eater** ✅ | A glowing hole swallows drifting balls and grows with every bite | *"Can the hole eat them all?"* |
+| 25 | ♾️ **Infinite Zoom Physics Loop** ✅ | A meme cutout tumbles down neon stairs in a star space while the camera zooms forever — bounces get slower and deeper as it grows | *"How deep do the stairs go?"* |
+| 26 | 🪐 **Orbit 3D** ✅ (v0.28.0) | A real perspective tunnel — no GPU needed: the hoops nest to a vanishing point and the ball weaves through them one at a time | *"Can it fly through every hoop?"* |
 
 ### 🔵 3D Modes (best on an NVIDIA GPU or Colab)
 
 | # | Mode | What happens |
 |---|------|--------------|
-| 25 | 🌊 **Wave 3D** | Thousands of glowing spheres form a moving wave funnel |
-| 26 | 🎢 **Marble Run 3D** | A marble rolls down a procedurally built track |
-| 27 | 🏋️ **Ball Crush 3D** | Heavy weights crush piles of balls, with a kg counter |
-| 28 | 🍮 **Jelly 3D** | Soft-body jelly drops through layers, with a % solid meter |
-| 29 | 🔪 **Cut Count 3D** | Objects get sliced again and again, with a cut counter |
-| 30 | 🧲 **Magnet 3D** | A magnet pulls thousands of steel balls, power multiplier |
-| 31 | 🏗️ **Hydraulic Press 3D** *(new)* | Press vs everyday objects |
-| 32 | 🫧 **Liquid Pour 3D** *(new)* | Fluid fills shapes and containers |
-| 33 | 🧊 **Shatter 3D** *(new)* | Objects explode into physics fragments |
-| 34 | 🪙 **Coin Pusher 3D** *(new)* | Arcade coin pusher, will the stack fall? |
+| 27 | 🌊 **Wave 3D** | Thousands of glowing spheres form a moving wave funnel |
+| 28 | 🎢 **Marble Run 3D** | A marble rolls down a procedurally built track |
+| 29 | 🏋️ **Ball Crush 3D** | Heavy weights crush piles of balls, with a kg counter |
+| 30 | 🍮 **Jelly 3D** | Soft-body jelly drops through layers, with a % solid meter |
+| 31 | 🔪 **Cut Count 3D** | Objects get sliced again and again, with a cut counter |
+| 32 | 🧲 **Magnet 3D** | A magnet pulls thousands of steel balls, power multiplier |
+| 33 | 🏗️ **Hydraulic Press 3D** *(new)* | Press vs everyday objects |
+| 34 | 🫧 **Liquid Pour 3D** *(new)* | Fluid fills shapes and containers |
+| 35 | 🧊 **Shatter 3D** *(new)* | Objects explode into physics fragments |
+| 36 | 🪙 **Coin Pusher 3D** *(new)* | Arcade coin pusher, will the stack fall? |
 
 > All mechanics and visuals are built from scratch for Money Maker 911. No third-party app code or assets are copied.
 

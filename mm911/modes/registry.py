@@ -6,6 +6,7 @@ from __future__ import annotations
 MODES = {
     "merge": "🍉 Merge Evolution",
     "escape": "🌀 Escape",
+    "glorp": "🔵 Glorp Countdown",
     "breaker": "🧱 Breaker",
     "glass": "🥛 Glass Rush",
     "ghost": "👻 Ghost Escape",
@@ -40,6 +41,9 @@ def sim_for(cfg):
     if m == "escape":
         from .escape import EscapeSim
         return EscapeSim(cfg)
+    if m == "glorp":
+        from .glorp import GlorpSim
+        return GlorpSim(cfg)
     if m == "breaker":
         from .breaker import BreakerSim
         return BreakerSim(cfg)
@@ -118,6 +122,9 @@ def renderer_for(cfg, scale: float = 1.0):
     if m == "escape":
         from ..render_modes import EscapeRenderer
         return EscapeRenderer(cfg, scale)
+    if m == "glorp":
+        from ..render_modes import GlorpRenderer
+        return GlorpRenderer(cfg, scale)
     if m == "breaker":
         from ..render_modes import BreakerRenderer
         return BreakerRenderer(cfg, scale)

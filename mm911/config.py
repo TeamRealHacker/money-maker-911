@@ -101,11 +101,11 @@ RANDOM_KNOBS = {
 DEFAULT_RANDOM_KNOBS = ["palette", "shape", "hook", "spin", "drop_interval"]
 
 
-MODES = ["merge", "escape", "breaker", "glass", "ghost", "rhythmic", "accumulate", "drawer", "tower", "battle", "weapon", "plinko", "race", "flip", "snake", "chain", "countdown", "colorsort", "voting",
+MODES = ["merge", "escape", "glorp", "breaker", "glass", "ghost", "rhythmic", "accumulate", "drawer", "tower", "battle", "weapon", "plinko", "race", "flip", "snake", "chain", "countdown", "colorsort", "voting",
          "bowling", "stacker", "bubble", "hole", "zoom", "orbit3d"]
 WEAPON_TYPES = ["sword", "spear", "mace", "mixed"]
 MODE_HOOKS = {"merge": "Will it reach the Final Form?", "escape": "Can it escape all 8 rings?",
-              "breaker": "Can it break every brick?", "glass": "Will the glass hold?",
+              "glorp": "Can the countdown reach zero?", "breaker": "Can it break every brick?", "glass": "Will the glass hold?",
               "ghost": "Can the ghost escape the dark?", "rhythmic": "Can the ball play the whole song?",
               "accumulate": "Can it reach 100 balls?", "drawer": "Can it paint the whole picture?",
               "tower": "How many floors will break?", "battle": "Who wins the battle?",
@@ -118,7 +118,7 @@ BREAKER_PATTERNS = ["full", "pyramid", "diamond", "heart", "checker", "stripes"]
 @dataclass
 class MergeConfig:
     """Settings for every mode (the name stays for old presets / imports). mode picks the game."""
-    mode: str = "merge"                # merge | escape | breaker | glass | ghost | rhythmic | accumulate | drawer | tower | battle | weapon | plinko | race | flip | snake | chain | countdown | colorsort | bowling | stacker | bubble | hole | zoom
+    mode: str = "merge"                # merge | escape | glorp | breaker | glass | ghost | rhythmic | accumulate | drawer | tower | battle | weapon | plinko | race | flip | snake | chain | countdown | colorsort | bowling | stacker | bubble | hole | zoom
     # video
     width: int = 1080
     height: int = 1920
@@ -268,6 +268,39 @@ class MergeConfig:
     export_audio: bool = True          # False = silent video
     audio_bitrate: int = 192           # kbps
     open_folder_after: bool = False
+    # 🔵 Glorp Countdown: dense audio-reactive rings driven by any uploaded song.
+    # The mode intentionally has its own visual language rather than inheriting the palette / merge look.
+    glorp_rings: int = 160             # tightly packed rings (24-320)
+    glorp_counter_start: int = 960     # the large centre counter, reaches exactly 0
+    glorp_duration: float = 49.0       # fallback duration when no song is attached
+    glorp_follow_song: bool = True     # use the uploaded song length (capped at 180 s)
+    glorp_inner_radius: float = 82.0
+    glorp_outer_radius: float = 516.0
+    glorp_ring_thickness: float = 1.35
+    glorp_gap_deg: float = 27.0
+    glorp_gap_jitter: float = 10.0
+    glorp_spin: float = 18.0           # inner ring degrees / second
+    glorp_spin_step: float = 0.018
+    glorp_alternate: bool = True
+    glorp_ball_radius: float = 16.0
+    glorp_ball_speed: float = 720.0
+    glorp_gravity: float = 1350.0
+    glorp_bounce: float = 0.92
+    glorp_ring_glow: float = 0.8
+    glorp_visualizer: float = 1.0      # jagged gap waveform response to song energy
+    glorp_ball_glow: float = 1.0
+    glorp_trail: int = 15
+    glorp_core_radius: float = 108.0
+    glorp_counter_size: int = 126
+    glorp_counter_color: str = "#F5F8FF"
+    glorp_watermark: str = "glorpsim"
+    glorp_watermark_seconds: float = 2.8
+    glorp_watermark_y: float = 0.605
+    glorp_final_text: str = "which song next?"
+    glorp_final_y: float = 0.86
+    glorp_particle_amount: float = 1.0
+    glorp_auto_clear: bool = True     # assist keeps every song / seed winnable
+    glorp_big_drop_at: float = 0.59   # fraction of the song: the chorus-sized cascade
     # 🌀 Escape mode (balls / pictures, sounds, particles, texts, export: shared with Merge)
     escape_rings: int = 8              # how many rings to escape (2-30)
     escape_inner_radius: float = 140.0 # px, innermost ring
@@ -664,6 +697,29 @@ class MergeConfig:
         self.fill_cap = max(0.2, min(1.2, float(self.fill_cap)))
         self.auto_sound_count = max(1, min(12, int(self.auto_sound_count)))
         if self.mode not in MODES: self.mode = "merge"
+        self.glorp_rings = max(24, min(320, int(self.glorp_rings)))
+        self.glorp_counter_start = max(1, min(999999, int(self.glorp_counter_start)))
+        self.glorp_duration = max(3.0, min(180.0, float(self.glorp_duration)))
+        self.glorp_inner_radius = max(40.0, min(420.0, float(self.glorp_inner_radius)))
+        self.glorp_outer_radius = max(self.glorp_inner_radius + 20.0, min(900.0, float(self.glorp_outer_radius)))
+        self.glorp_ring_thickness = max(0.6, min(12.0, float(self.glorp_ring_thickness)))
+        self.glorp_gap_deg = max(8.0, min(120.0, float(self.glorp_gap_deg)))
+        self.glorp_gap_jitter = max(0.0, min(45.0, float(self.glorp_gap_jitter)))
+        self.glorp_spin = max(-180.0, min(180.0, float(self.glorp_spin)))
+        self.glorp_spin_step = max(-0.2, min(0.2, float(self.glorp_spin_step)))
+        self.glorp_ball_radius = max(5.0, min(60.0, float(self.glorp_ball_radius)))
+        self.glorp_ball_speed = max(100.0, min(3000.0, float(self.glorp_ball_speed)))
+        self.glorp_gravity = max(0.0, min(6000.0, float(self.glorp_gravity)))
+        self.glorp_bounce = max(0.1, min(1.4, float(self.glorp_bounce)))
+        self.glorp_ring_glow = max(0.0, min(1.0, float(self.glorp_ring_glow)))
+        self.glorp_visualizer = max(0.0, min(2.0, float(self.glorp_visualizer)))
+        self.glorp_ball_glow = max(0.0, min(2.0, float(self.glorp_ball_glow)))
+        self.glorp_trail = max(0, min(60, int(self.glorp_trail)))
+        self.glorp_core_radius = max(40.0, min(260.0, float(self.glorp_core_radius)))
+        self.glorp_counter_size = max(24, min(300, int(self.glorp_counter_size)))
+        self.glorp_watermark_seconds = max(0.0, min(10.0, float(self.glorp_watermark_seconds)))
+        self.glorp_particle_amount = max(0.0, min(4.0, float(self.glorp_particle_amount)))
+        self.glorp_big_drop_at = max(0.2, min(0.85, float(self.glorp_big_drop_at)))
         self.escape_rings = max(1, min(30, int(self.escape_rings)))
         self.escape_ring_thickness = max(2.0, float(self.escape_ring_thickness))
         self.escape_inner_radius = max(40.0, float(self.escape_inner_radius))
@@ -813,7 +869,13 @@ class MergeConfig:
         return self
 
     def video_seconds(self) -> float:
-        """Upper bound of the video length (for progress bars)."""
+        """Upper bound of the video length (for progress bars).
+
+        Glorp can follow an uploaded song, so the exact duration is discovered by the simulation;
+        use the safe 180 second cap here rather than making the render progress bar finish early.
+        """
+        if self.mode == "glorp":
+            return (180.0 if (self.until_finished or self.glorp_follow_song) else self.glorp_duration) + self.end_hold_seconds
         return (180.0 if self.until_finished else self.max_seconds) + self.end_hold_seconds
 
 
