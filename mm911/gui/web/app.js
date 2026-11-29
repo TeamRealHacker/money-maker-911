@@ -1,11 +1,11 @@
 const MODES = [
-  ["🍉 Merge Evolution", "merge"], ["🌀 Escape", "escape"], ["🧱 Breaker", "breaker"], ["🥛 Glass Rush", "glass"], ["👻 Ghost Escape", "ghost"], ["🎵 Rhythmic", "rhythmic"], ["➕ Accumulate", "accumulate"], ["✏️ Drawer", "drawer"], ["🏢 Glass Tower", "tower"], ["🚩 Flag Battle", "battle"],
+  ["🍉 Merge Evolution", "merge"], ["🌀 Escape", "escape"], ["🔵 Glorp Countdown", "glorp"], ["🧱 Breaker", "breaker"], ["🥛 Glass Rush", "glass"], ["👻 Ghost Escape", "ghost"], ["🎵 Rhythmic", "rhythmic"], ["➕ Accumulate", "accumulate"], ["✏️ Drawer", "drawer"], ["🏢 Glass Tower", "tower"], ["🚩 Flag Battle", "battle"],
   ["⚔️ Weapon Battle", "weapon"],
   ["🎳 Bowling Strike", "bowling"], ["🏗️ Tower Stack", "stacker"], ["🫧 Bubble Pop", "bubble"], ["🕳️ Hole Eater", "hole"], ["♾️ Infinite Zoom", "zoom"],
   ["🏁 Race", "race"], ["🔄 Gravity Flip", "flip"], ["🐍 Snake Grow", "snake"], ["💥 Chain Reaction", "chain"], ["⏳ Countdown Survival", "countdown"], ["🎨 Color Sort", "colorsort"], ["🗳️ Voting", "voting"], ["🎯 Plinko", "plinko"], ["🌊 Wave 3D"], ["🎢 Marble Run 3D"], ["🧲 Magnet 3D"], ["🪐 Orbit 3D", "orbit3d"],
 ];
 const MODE_HOOKS = { merge: "Will it reach the Final Form?", escape: "Can it escape all 8 rings?",
-  breaker: "Can it break every brick?", glass: "Will the glass hold?", ghost: "Can the ghost escape the dark?", rhythmic: "Can the ball play the whole song?", accumulate: "Can it reach 100 balls?", drawer: "Can it paint the whole picture?", tower: "How many floors will break?", battle: "Who wins the battle?", weapon: "Who survives?", plinko: "Can it reach the jackpot?", race: "Who wins the race?", flip: "Can gravity survive?", snake: "How long can it get?", chain: "Can one pop clear them all?", countdown: "Who survives the countdown?", colorsort: "Can it sort every colour?", voting: "Who gets your vote?",
+  glorp: "Can the countdown reach zero?", breaker: "Can it break every brick?", glass: "Will the glass hold?", ghost: "Can the ghost escape the dark?", rhythmic: "Can the ball play the whole song?", accumulate: "Can it reach 100 balls?", drawer: "Can it paint the whole picture?", tower: "How many floors will break?", battle: "Who wins the battle?", weapon: "Who survives?", plinko: "Can it reach the jackpot?", race: "Who wins the race?", flip: "Can gravity survive?", snake: "How long can it get?", chain: "Can one pop clear them all?", countdown: "Who survives the countdown?", colorsort: "Can it sort every colour?", voting: "Who gets your vote?",
   bowling: "Can it bowl a STRIKE?", stacker: "How high can the tower go?", bubble: "Can it pop every bubble?", hole: "Can the hole eat them all?", zoom: "How deep do the stairs go?", orbit3d: "Can it clear every ring in 3D?" };
 const $ = (s) => document.querySelector(s);
 let state = {};
@@ -149,6 +149,8 @@ const mm = {
               "size_curve", "tier_sizes", "ball_outline", "ball_outline_color", "auto_fit", "ball_highlight", "ball_inner_shadow",
               "ball_rim", "image_fit", "image_zoom", "cutout_style", "mode"].some((k) => k in patch)) tiers();
     if (["tiers", "pitch_step", "sound_path", "auto_sounds"].some((k) => k in patch)) soundRows();
+    fill();
+    paintPreflight();
   },
   // AI cut-outs / text check run in Python on their own thread; we poll a status line meanwhile.
   async prep() {
@@ -1318,6 +1320,25 @@ function lengths() {
 
 // ---- v0.23.0 mode sections (bowling, stacker, bubble, hole, zoom) ----
 const MODE_SECTIONS_V023 = `
+  <details open data-modes="glorp" class="glorp-settings"><summary>🔵 Glorp Countdown</summary>
+    <div class="glorp-note">Dense rings, a live song waveform and a countdown from <b>960</b> to <b>0</b>.</div>
+    <div class="row"><span>Your song</span><span><button class="primary sm" onclick="mm.pick('music_path','sound')">Add any song…</button> <button class="ghost sm play" onclick="mm.listen('music')" title="Listen to your song">▶</button> <button class="link" onclick="mm.set({music_path:''})">clear</button></span></div>
+    <div class="hint" id="glorpmusicname">Use any mp3, wav, m4a, ogg, flac or other FFmpeg-readable audio file.</div>
+    <div class="row"><span>Music volume</span><input type="range" data-k="music_volume" min="0" max="1" step="0.05"></div>
+    <div class="row"><span>Follow song length</span><input type="checkbox" data-k="glorp_follow_song"></div>
+    <div class="row"><span>Fallback seconds</span><input type="range" data-k="glorp_duration" min="3" max="120" step="1"></div>
+    <div class="row"><span>Rings</span><input type="range" data-k="glorp_rings" min="24" max="320"></div>
+    <div class="row"><span>Countdown start</span><input type="range" data-k="glorp_counter_start" min="100" max="3000" step="10"></div>
+    <div class="row"><span>Gap rotation</span><input type="range" data-k="glorp_spin" min="-90" max="90"></div>
+    <div class="row"><span>Gravity</span><input type="range" data-k="glorp_gravity" min="0" max="4000" step="50"></div>
+    <div class="row"><span>Ball speed</span><input type="range" data-k="glorp_ball_speed" min="200" max="1800" step="25"></div>
+    <div class="row"><span>Trail dots</span><input type="range" data-k="glorp_trail" min="0" max="40"></div>
+    <div class="row"><span>Visualizer response</span><input type="range" data-k="glorp_visualizer" min="0" max="2" step="0.05"></div>
+    <div class="row"><span>Auto-clear / winnable</span><input type="checkbox" data-k="glorp_auto_clear"></div>
+    <div class="row col"><span>Watermark</span><input type="text" data-k="glorp_watermark"></div>
+    <div class="row col"><span>Final text</span><input type="text" data-k="glorp_final_text"></div>
+    <div class="hint">The audio is mixed into the export and its energy animates the jagged gap lips. Choose a song in this panel or in Sounds · Music.</div>
+  </details>
   <details open data-modes="bowling"><summary>🎳 Bowling Strike</summary>
     <div class="row"><span>Pins</span><input type="range" data-k="bowling_pins" min="1" max="15"></div>
     <div class="row"><span>Rows</span><input type="range" data-k="bowling_rows" min="1" max="8"></div>
@@ -1421,7 +1442,7 @@ function fill() {
   document.querySelectorAll("#modes a[data-mode]").forEach((a) => a.classList.toggle("on", a.dataset.mode === mode));
   const mt = MODES.find((m) => m[1] === mode);
   if ($("#modetitle") && mt) $("#modetitle").textContent = mt[0].replace(/^\S+\s/, "");
-  if ($("#winslabel")) $("#winslabel").textContent = { merge: "Only Final Form wins", escape: "Only full escapes", breaker: "Only cleared walls", glass: "Only fully shattered", ghost: "Only full escapes", rhythmic: "Only full escapes", accumulate: "Only reached target", drawer: "Only fully painted", tower: "Only fully shattered", battle: "Only a clear winner", weapon: "Only a clear winner", plinko: "Only reached the jackpot", race: "Only a clear winner", flip: "Only reached target", snake: "Only reached target", chain: "Only full chains", countdown: "Only one survivor", colorsort: "Only fully sorted", voting: "Only a clear winner", bowling: "Only a STRIKE", stacker: "Only full towers", bubble: "Only all popped", hole: "Only all eaten", zoom: "Only reached INFINITE" }[mode] || "Only wins";
+  if ($("#winslabel")) $("#winslabel").textContent = { merge: "Only Final Form wins", escape: "Only full escapes", glorp: "Only reached 0", breaker: "Only cleared walls", glass: "Only fully shattered", ghost: "Only full escapes", rhythmic: "Only full escapes", accumulate: "Only reached target", drawer: "Only fully painted", tower: "Only fully shattered", battle: "Only a clear winner", weapon: "Only a clear winner", plinko: "Only reached the jackpot", race: "Only a clear winner", flip: "Only reached target", snake: "Only reached target", chain: "Only full chains", countdown: "Only one survivor", colorsort: "Only fully sorted", voting: "Only a clear winner", bowling: "Only a STRIKE", stacker: "Only full towers", bubble: "Only all popped", hole: "Only all eaten", zoom: "Only reached INFINITE" }[mode] || "Only wins";
   document.querySelectorAll("[data-k]").forEach((el) => {
     if (el === document.activeElement && el.type === "text") return;   // don't fight the user's typing
     const v = c[el.dataset.k];
@@ -1451,6 +1472,9 @@ function fill() {
     : c.sound_path ? c.sound_path.split(/[\\/]/).pop() : "Built-in pop. Search Myinstants above or drop any file.";
   $("#outdir").textContent = state.output_dir || "";
   $("#musicname").textContent = c.music_path ? c.music_path.split(/[\\/]/).pop() : "No background music.";
+  if ($("#glorpmusicname")) $("#glorpmusicname").textContent = c.music_path
+    ? "Using " + c.music_path.split(/[\\/]/).pop() + " · audio-reactive rings on export"
+    : "Use any mp3, wav, m4a, ogg, flac or other FFmpeg-readable audio file.";
   const res = { "720p": "720×1280", "1080p": "1080×1920", "1440p": "1440×2560", "4k": "2160×3840" }[c.export_resolution] || "";
   $("#exportsum").textContent = `${res} · ${c.fps} fps · ${c.export_codec.toUpperCase()} · ${c.export_format.toUpperCase()}${c.export_audio ? "" : " · no audio"}`;
   if (sfx.bufKey && sfx.bufKey !== (c.sound_path || "") + "|") sfx.load();

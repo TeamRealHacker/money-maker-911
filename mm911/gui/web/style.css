@@ -106,6 +106,11 @@ input[type=text]:focus,select:focus{border-color:#c9c9cf;background:#fff}
 .card .hint{word-break:normal}
 /* v0.3: value labels, sounds panel, themes, batch knobs */
 .row input[type=range]{width:130px}
+.glorp-settings{background:linear-gradient(180deg,#f7faff,#fff);border-radius:10px;padding:7px 8px;margin:4px -6px 8px;border:1px solid #dfe8f8}
+.glorp-settings summary{color:#173b72}
+.glorp-note{font-size:12px;line-height:1.45;color:#536987;background:#eef5ff;border-radius:8px;padding:8px 9px;margin:2px 0 7px}
+.glorp-note b{color:#163d7a}
+.glorp-settings .primary{background:linear-gradient(180deg,#ff8a4d,#ed3f25);box-shadow:0 5px 14px rgba(237,63,37,.2)}
 .row i.v{font-style:normal;font-size:11px;color:var(--mute);min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
 .row input[type=number]{width:70px;border:1px solid var(--line);border-radius:8px;padding:5px 7px;font:inherit;background:#FBFBFD}
 .row input[type=color]{width:26px;height:26px;border:0;padding:0;background:none;cursor:pointer;vertical-align:middle}

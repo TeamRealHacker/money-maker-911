@@ -3,6 +3,7 @@ banner and ball sprites (pictures / emoji / cut-outs, built at their exact size,
 from __future__ import annotations
 
 import math
+import random
 
 import numpy as np
 import pygame
@@ -1117,3 +1118,221 @@ class VotingRenderer(BreakerRenderer):
 # 🪐 Orbit 3D lives in its own module (it is a perspective renderer, not a 2D one) but is
 # re-exported here so `from .render_modes import Orbit3DRenderer` reads like every other mode.
 from .modes.orbit3d import Orbit3DRenderer  # noqa: E402,F401
+
+
+class GlorpRenderer:
+    """Dark, dense-ring renderer for :class:`mm911.modes.glorp.GlorpSim`.
+
+    It is intentionally standalone instead of inheriting the pastel Merge renderer. The ring walls
+    are drawn as short line segments so every gap can carry a living jagged waveform and every
+    frame can react to the uploaded song's envelope.
+    """
+
+    def __init__(self, cfg, scale: float = 1.0):
+        cfg.clamp()
+        self.cfg = cfg
+        self.scale = scale
+        self.W = int(round(cfg.width * scale))
+        self.H = int(round(cfg.height * scale))
+        self.surface = pygame.Surface((self.W, self.H))
+        self.cx = cfg.width * 0.5 * scale
+        self.cy = cfg.height * 0.515 * scale
+        self.bg = self._background()
+        self.f_counter = _font(cfg, int(cfg.glorp_counter_size * scale), path=cfg.counter_font_path)
+        self.f_small = _font(cfg, max(8, int(25 * scale)), bold=False, path=cfg.watermark_font_path)
+        self.f_final = _font(cfg, max(12, int(66 * scale)), path=cfg.font_path)
+        self.f_label = _font(cfg, max(9, int(18 * scale)), bold=False, path=cfg.font_path)
+        self._star_layer = None
+
+    def _background(self) -> pygame.Surface:
+        """Midnight navy gradient with a restrained central blue haze and pinprick stars."""
+        s = pygame.Surface((self.W, self.H))
+        top, bottom = (4, 8, 24), (1, 2, 9)
+        for y in range(self.H):
+            k = y / max(1, self.H - 1)
+            s.fill(tuple(int(top[i] + (bottom[i] - top[i]) * k) for i in range(3)), (0, y, self.W, 1))
+        # A low-opacity haze behind the core helps the white rings separate from black without
+        # turning the shot into a neon gradient.
+        haze = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        radius = max(20, int(min(self.W, self.H) * 0.38))
+        for i in range(8, 0, -1):
+            r = int(radius * i / 8)
+            pygame.draw.circle(haze, (26, 64, 135, max(1, int(3 * (9 - i)))),
+                               (int(self.cx), int(self.cy)), r)
+        s.blit(haze, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        rng = random.Random(self.cfg.seed * 31337 + 9)
+        stars = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        for _ in range(min(260, max(40, int(self.W * self.H / 11000)))):
+            x, y = rng.randrange(max(1, self.W)), rng.randrange(max(1, self.H))
+            a = rng.randrange(18, 85)
+            pygame.draw.circle(stars, (150, 190, 255, a), (x, y), 1 if rng.random() < 0.9 else 2)
+        s.blit(stars, (0, 0))
+        return s
+
+    @staticmethod
+    def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+        t = max(0.0, min(1.0, t))
+        return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
+
+    @staticmethod
+    def _delta(a: float) -> float:
+        return (a + math.pi) % math.tau - math.pi
+
+    def _ring_color(self, energy: float, index: int) -> tuple[int, int, int]:
+        # Pale blue at rest; almost white at a loud beat. The alternating rings are a very subtle
+        # tint shift, not a rainbow, so the visual stays faithful to the requested midnight look.
+        cold = (126, 173, 239) if index % 3 else (168, 205, 255)
+        return self._mix(cold, (248, 251, 255), 0.28 + 0.66 * energy)
+
+    def _draw_rings(self, sim) -> None:
+        cfg, sc, S = self.cfg, self.scale, self.surface
+        energy = sim.audio_energy
+        loud = min(1.0, energy * 0.8 + sim.audio_bass * 0.25)
+        for ring in sim.rings:
+            age = sim.vt - ring.escaped_vt if ring.escaped_vt is not None else 0.0
+            fade = max(0.0, 1.0 - age / 0.48) if ring.escaped_vt is not None else 1.0
+            if fade <= 0.01:
+                continue
+            R = ring.radius * sc
+            if R <= 1:
+                continue
+            centre = ring.gap0 + ring.angle
+            half = ring.gap * 0.5
+            # Keep a predictable segment budget at 4K as well as in the small live preview.
+            n = max(18, min(72, int(2 * math.pi * R / max(10.0, 18.0 * sc))))
+            pts: list[tuple[float, float, bool]] = []
+            for j in range(n + 1):
+                a = centre + half + (math.tau - ring.gap) * j / n
+                # Audio waveform only disturbs the two edges of the opening. It reads as a
+                # circular visualizer rather than making the whole ring wobble.
+                edge = min(1.0, abs(self._delta(a - centre)) / max(0.001, half))
+                wave_window = max(0.0, 1.0 - max(0.0, edge - 0.72) / 0.28)
+                wobble = (3.0 + 7.0 * loud) * cfg.glorp_visualizer * wave_window
+                wobble *= math.sin(j * 1.95 + sim.vt * (7.0 + energy * 8.0) + ring.index * 0.37)
+                rr = R + wobble * sc
+                pts.append((self.cx + rr * math.cos(a), self.cy + rr * math.sin(a), True))
+            base = self._ring_color(energy, ring.index)
+            # ring glow is made from a dim wide pass followed by the razor-thin pass.
+            glow = tuple(max(1, int(v * (0.10 + 0.22 * cfg.glorp_ring_glow) * fade)) for v in base)
+            sharp = tuple(max(1, int(v * fade)) for v in base)
+            for p0, p1 in zip(pts, pts[1:]):
+                pygame.draw.line(S, glow, p0[:2], p1[:2], max(1, int(round(2 * sc))))
+                pygame.draw.line(S, sharp, p0[:2], p1[:2], max(1, int(round(0.85 * sc))))
+
+            # Jagged gap lips: two short waveforms expand with vocals / bass and remain visible
+            # even when the opening itself is dark.
+            for side in (-1.0, 1.0):
+                lip: list[tuple[float, float]] = []
+                count = 12
+                for q in range(count + 1):
+                    aa = centre + side * (half + q * (0.12 + 0.04 * energy))
+                    amp = (2.0 + 8.0 * loud) * cfg.glorp_visualizer * (1.0 - q / (count + 2))
+                    rr = R + amp * math.sin(q * 2.35 + ring.index * 0.23 + sim.vt * 10.0)
+                    lip.append((self.cx + rr * math.cos(aa), self.cy + rr * math.sin(aa)))
+                lip_col = self._mix((180, 213, 255), (255, 255, 255), loud * 0.85)
+                lip_col = tuple(max(1, int(v * fade)) for v in lip_col)
+                pygame.draw.lines(S, lip_col, False, lip, max(1, int(round(1.2 * sc))))
+
+    def _draw_core(self, sim) -> None:
+        cfg, sc, S = self.cfg, self.scale, self.surface
+        r = cfg.glorp_core_radius * sc
+        # Opaque core sits on top of the inner rings, matching the reference's dark centrepiece.
+        core = pygame.Surface((int(2 * r + 18 * sc), int(2 * r + 18 * sc)), pygame.SRCALPHA)
+        c = core.get_width() // 2
+        for q in range(5, 0, -1):
+            rr = int(r + q * 4 * sc)
+            pygame.draw.circle(core, (1, 4, 14, max(2, 18 - q * 2)), (c, c), rr)
+        pygame.draw.circle(core, (2, 5, 16, 245), (c, c), int(r))
+        pygame.draw.circle(core, (71, 118, 202, 100), (c, c), int(r), max(1, int(1.2 * sc)))
+        S.blit(core, (int(self.cx - c), int(self.cy - c)))
+        text = str(sim.counter)
+        counter_col = color_or(cfg.glorp_counter_color, (245, 248, 255))
+        ts = self.f_counter.render(text, True, counter_col)
+        # A tiny navy shadow keeps the number crisp on bright shockwaves.
+        sh = self.f_counter.render(text, True, (0, 0, 0))
+        sh.set_alpha(170)
+        x, y = int(self.cx - ts.get_width() / 2), int(self.cy - ts.get_height() / 2)
+        S.blit(sh, (x + max(1, int(2 * sc)), y + max(1, int(3 * sc))))
+        S.blit(ts, (x, y))
+        if cfg.glorp_watermark and sim.vt <= cfg.glorp_watermark_seconds:
+            wm = self.f_small.render(cfg.glorp_watermark, True, (182, 204, 239))
+            wm.set_alpha(int(210 * max(0.0, 1.0 - sim.vt / max(0.1, cfg.glorp_watermark_seconds))))
+            S.blit(wm, (int(self.cx - wm.get_width() / 2), int(self.H * cfg.glorp_watermark_y)))
+
+    def _draw_shockwaves(self, sim) -> None:
+        S, sc = self.surface, self.scale
+        for shock in sim.shockwaves:
+            age = sim.vt - shock["born"]
+            if age < 0 or age >= 0.55:
+                continue
+            k = age / 0.55
+            radius = (5.0 + 80.0 * k) * sc
+            alpha = int(210 * (1.0 - k) ** 2)
+            layer = pygame.Surface((int(radius * 2 + 8), int(radius * 2 + 8)), pygame.SRCALPHA)
+            pygame.draw.circle(layer, (232, 245, 255, alpha), (layer.get_width() // 2, layer.get_height() // 2),
+                               max(1, int(radius)), max(1, int(round(1.5 * sc))))
+            S.blit(layer, (int(shock["x"] * sc - layer.get_width() / 2),
+                           int(shock["y"] * sc - layer.get_height() / 2)))
+
+    def _draw_ball(self, sim) -> None:
+        cfg, sc, S = self.cfg, self.scale, self.surface
+        p = sim.ball.body.position
+        x, y = p.x * sc, p.y * sc
+        # Dotted comet trail: older dots are smaller and redder; the freshest dots are orange-white.
+        trail = sim.trail[:-1]
+        total = max(1, len(trail))
+        for i, (tx, ty) in enumerate(trail):
+            k = (i + 1) / total
+            radius = max(1, int((1.5 + 5.2 * k) * sc))
+            col = (255, int(47 + 105 * k), int(20 + 38 * k))
+            pygame.draw.circle(S, col, (int(tx * sc), int(ty * sc)), radius)
+        speed = math.hypot(sim.ball.body.velocity.x, sim.ball.body.velocity.y)
+        speed_k = min(1.0, speed / max(1.0, cfg.glorp_ball_speed * 1.8))
+        heat = max(sim.heat, speed_k * 0.25)
+        r = cfg.glorp_ball_radius * sc
+        for q in range(7, 0, -1):
+            rr = r * (1.0 + q * 0.55)
+            alpha = int(8 + 22 * cfg.glorp_ball_glow * (8 - q) / 7)
+            layer = pygame.Surface((int(rr * 2 + 4), int(rr * 2 + 4)), pygame.SRCALPHA)
+            pygame.draw.circle(layer, (255, int(93 + 75 * heat), 25, alpha),
+                               (layer.get_width() // 2, layer.get_height() // 2), int(rr))
+            S.blit(layer, (int(x - layer.get_width() / 2), int(y - layer.get_height() / 2)))
+        pygame.draw.circle(S, (255, int(112 - 35 * heat), 30), (int(x), int(y)), max(1, int(r)))
+        pygame.draw.circle(S, (235, 38, 24), (int(x), int(y)), max(1, int(r * 0.72)))
+        pygame.draw.circle(S, (255, 197, 108), (int(x - r * 0.28), int(y - r * 0.32)), max(1, int(r * 0.2)))
+
+    def _draw_particles(self, sim) -> None:
+        S, sc = self.surface, self.scale
+        for p in sim.particles:
+            k = max(0.0, min(1.0, p.life / max(0.001, p.max_life)))
+            radius = max(1, int(p.size * sc * (0.45 + 0.55 * k)))
+            if p.color[1] == 0:
+                col = (232, 242, 255)
+            else:
+                col = (135, 190, 255)
+            pygame.draw.circle(S, col, (int(p.x * sc), int(p.y * sc)), radius)
+
+    def draw(self, sim) -> pygame.Surface:
+        S = self.surface
+        S.blit(self.bg, (0, 0))
+        self._draw_rings(sim)
+        self._draw_shockwaves(sim)
+        self._draw_ball(sim)
+        self._draw_core(sim)
+        self._draw_particles(sim)
+        cfg = self.cfg
+        if sim.finished_at is not None:
+            age = max(0.0, sim.vt - sim.finished_at)
+            alpha = int(255 * min(1.0, age / 0.45))
+            text = self.f_final.render(cfg.glorp_final_text, True, (247, 250, 255))
+            text.set_alpha(alpha)
+            glow = self.f_final.render(cfg.glorp_final_text, True, (115, 169, 255))
+            glow.set_alpha(max(0, int(alpha * 0.35)))
+            x = int((self.W - text.get_width()) / 2)
+            y = int(self.H * cfg.glorp_final_y)
+            S.blit(glow, (x + max(1, int(2 * self.scale)), y + max(1, int(3 * self.scale))))
+            S.blit(text, (x, y))
+        return S
+
+    def close(self) -> None:
+        pass

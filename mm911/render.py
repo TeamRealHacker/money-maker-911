@@ -704,7 +704,14 @@ def _render_video(cfg: MergeConfig, out_path: str, progress, encoder, lock) -> d
     with lock:
         rend = make_renderer(cfg, cfg.export_scale())
     steps = physics_steps(cfg.fps)
-    est_frames = int(cfg.video_seconds() * cfg.fps)
+    # Glorp discovers the real song length when it builds the simulation; use it for the live
+    # progress bar instead of the conservative 180 s follow-song upper bound.
+    sim_seconds = getattr(sim, "duration", None)
+    if sim_seconds is None:
+        sim_seconds = cfg.video_seconds()
+    else:
+        sim_seconds += max(1.0, cfg.end_hold_seconds)
+    est_frames = max(1, int(sim_seconds * cfg.fps))
     out_path = str(out_path)
     out_path = str(Path(out_path).with_suffix("." + cfg.export_format))   # .mp4 or .mov from Export settings
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)

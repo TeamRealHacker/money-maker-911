@@ -20,6 +20,9 @@ def _add_look_args(sp) -> None:
     sp.add_argument("--mode", choices=MODES, help="game mode: " + ", ".join(MODES) + " (default merge)")
     sp.add_argument("--picture", help="Drawer: the picture the brush reveals (default: your first tier picture)")
     sp.add_argument("--rings", type=int, help="Escape: number of rings (1-30)")
+    sp.add_argument("--glorp-rings", type=int, help="Glorp: dense ring count (24-320)")
+    sp.add_argument("--counter-start", type=int, help="Glorp: starting countdown (default 960)")
+    sp.add_argument("--visualizer", type=float, help="Glorp: song-reactive gap waveform strength")
     sp.add_argument("--gap", type=float, help="Escape: ring gap in degrees")
     sp.add_argument("--ring-spin", type=float, help="Escape: ring spin in degrees/second")
     sp.add_argument("--bricks", type=int, help="Breaker: brick rows")
@@ -93,7 +96,7 @@ def _parse_value(cur, raw: str):
 def apply_args(cfg: MergeConfig, a) -> MergeConfig:
     if a.length:
         cfg.max_seconds = LENGTH_PRESETS[a.length + "s"]
-    simple = {"mode": "mode", "picture": "drawer_picture", "rings": "escape_rings", "gap": "escape_gap_deg", "ring_spin": "escape_spin",
+    simple = {"mode": "mode", "picture": "drawer_picture", "rings": "escape_rings", "glorp_rings": "glorp_rings", "counter_start": "glorp_counter_start", "visualizer": "glorp_visualizer", "gap": "escape_gap_deg", "ring_spin": "escape_spin",
               "bricks": "breaker_rows", "seconds": "max_seconds", "fps": "fps", "tiers": "tiers", "shape": "container_shape",
               "gravity": "gravity", "bounce": "bounce", "friction": "friction", "spin": "container_spin",
               "ball_scale": "ball_scale", "drop_interval": "spawn_interval", "bg": "bg_mode", "bg_angle": "bg_angle",
