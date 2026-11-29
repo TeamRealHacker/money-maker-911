@@ -51,7 +51,9 @@ def test_glorp_ball_starts_inside_the_visible_portrait_field():
     sim = GlorpSim(cfg, seed=4)
     p = sim.ball.body.position
     assert 0 < p.x < cfg.width and 0 < p.y < cfg.height
-    assert cfg.glorp_inner_radius < math.hypot(p.x - sim.cx, p.y - sim.cy) < cfg.glorp_outer_radius
+    d = math.hypot(p.x - sim.cx, p.y - sim.cy)
+    assert cfg.glorp_inner_radius < d < cfg.glorp_outer_radius
+    assert d <= sim._visible_outer_radius() - cfg.glorp_ball_radius * 0.9
 
 
 def test_glorp_physics_gap_matches_the_drawn_gap():
@@ -70,9 +72,9 @@ def test_glorp_keeps_the_whole_ball_inside_the_field():
         sim.step(1 / 30)
         p = sim.ball.body.position
         d = math.hypot(p.x - sim.cx, p.y - sim.cy)
-        margin = max(sim.ball.radius * 3.0 + cfg.glorp_ring_thickness + 8.0,
-                     sim.ball.radius * 1.25 + cfg.glorp_ring_thickness)
+        margin = sim._frame_margin()
         assert d + sim.ball.radius <= cfg.glorp_outer_radius + 1e-6
+        assert d <= sim._visible_outer_radius() + 1e-6
         assert d >= cfg.glorp_core_radius + sim.ball.radius - 1e-6
         assert margin - 1e-6 <= p.x <= cfg.width - margin + 1e-6
         assert margin - 1e-6 <= p.y <= cfg.height - margin + 1e-6

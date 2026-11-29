@@ -161,18 +161,29 @@ class GlorpSim:
             spin = math.radians(cfg.glorp_spin * (1.0 + i * cfg.glorp_spin_step)) * direction
             self.rings.append(GlorpRing(i, radius, gap, gap0, spin))
 
-        # Start inside the visible portrait field, not just inside the mathematical outer ring.
-        # The outer ring intentionally runs past the frame for the reference composition; spawning
-        # at outer-radius would put the comet above the video and make it look detached.
+        # Start inside the fully visible circular portrait field, not just inside the mathematical
+        # outer ring. The authored outer ring runs past the frame; using that radius here made the
+        # comet look detached even though its coordinates were technically inside the video rect.
         r = cfg.glorp_ball_radius
         a = math.radians(-68.0) + self.rng.uniform(-0.08, 0.08)
-        visible_start = min(cfg.width * 0.70, cfg.height * 0.40)
+        visible_outer = self._visible_outer_radius()
+        visible_start = min(cfg.width * 0.40, cfg.height * 0.25, visible_outer - r * 2.5)
         start_r = max(cfg.glorp_inner_radius + r * 3.0, visible_start)
-        start_r = min(outer - r * 2.5, start_r)
+        start_r = min(outer - r * 2.5, visible_outer - r * 1.1, start_r)
         pos = Point(self.cx + math.cos(a) * start_r, self.cy + math.sin(a) * start_r)
         vel = Point(self.rng.uniform(-65.0, 65.0), cfg.glorp_ball_speed)
         self.ball = Ball(Body(pos, vel), r)
         self._next_alive_hint = 0
+
+    def _frame_margin(self) -> float:
+        """Safe centre-to-edge padding for the orb, pulse, hairline and a few trail dots."""
+        r = self.cfg.glorp_ball_radius
+        return max(r * 3.0 + self.cfg.glorp_ring_thickness + 8.0,
+                   r * 1.25 + self.cfg.glorp_ring_thickness)
+
+    def _visible_outer_radius(self) -> float:
+        """Largest radius whose centre and visual cushion fit in the portrait frame."""
+        return min(self.cfg.width * 0.5, self.cy, self.cfg.height - self.cy) - self._frame_margin()
 
     # ---------- song energy ----------
     def _energy(self, t: float | None = None) -> float:
@@ -369,8 +380,11 @@ class GlorpSim:
         # was one ball-radius outside the wall, so fast songs visibly launched the comet beyond it.
         p = self.ball.body.position
         d = math.hypot(p.x - self.cx, p.y - self.cy)
-        outer_safe = max(self.cfg.glorp_inner_radius + self.ball.radius * 2.0,
-                         self.cfg.glorp_outer_radius - self.ball.radius - self.cfg.glorp_ring_thickness)
+        ring_safe = max(self.cfg.glorp_inner_radius + self.ball.radius * 2.0,
+                        self.cfg.glorp_outer_radius - self.ball.radius - self.cfg.glorp_ring_thickness)
+        # The outer ring is intentionally larger than the portrait. Cap the ball at the largest
+        # circular field that is actually visible, so it cannot sit outside the ring composition.
+        outer_safe = min(ring_safe, self._visible_outer_radius())
         if d > outer_safe:
             nx, ny = (p.x - self.cx) / max(1e-4, d), (p.y - self.cy) / max(1e-4, d)
             self.ball.body.position = Point(self.cx + nx * outer_safe, self.cy + ny * outer_safe)
@@ -392,13 +406,9 @@ class GlorpSim:
                 self.ball.body.velocity = Point(self.ball.body.velocity.x - (1.0 + self.cfg.glorp_bounce) * vn * nx,
                                                 self.ball.body.velocity.y - (1.0 + self.cfg.glorp_bounce) * vn * ny)
 
-        # The mathematical outer ring intentionally extends beyond a portrait frame. Add a
-        # rectangular screen guard as well: otherwise a perfectly valid radial trajectory can put
-        # the comet and its glow behind the video's left or right edge before the next bounce.
-        # Leave a comfortable edge cushion for the audio pulse, base orb, hairline and a few
-        # trail dots; a barely-visible orb touching the crop still reads as a rendering bug.
-        frame_margin = max(self.ball.radius * 3.0 + self.cfg.glorp_ring_thickness + 8.0,
-                           self.ball.radius * 1.25 + self.cfg.glorp_ring_thickness)
+        # Keep a rectangular guard as a final fallback for unusual custom aspect ratios. The
+        # circular visible-field clamp above is the primary boundary for the standard portrait.
+        frame_margin = self._frame_margin()
         left, right = frame_margin, self.cfg.width - frame_margin
         top, bottom = frame_margin, self.cfg.height - frame_margin
         p = self.ball.body.position
