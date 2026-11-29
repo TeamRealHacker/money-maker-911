@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import contextlib
+import shutil
 import time
 from pathlib import Path
 from typing import Callable
@@ -751,7 +752,14 @@ def _render_video(cfg: MergeConfig, out_path: str, progress, encoder, lock) -> d
         rend.close()
     if proc.returncode != 0:
         _rm(silent)
-        raise EncoderError(f"Video encoder ({enc_name}) failed: {err.strip()[-400:]}", enc_name)
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        detail = err.strip()[-400:]
+        if "no space left" in detail.lower() or "disk full" in detail.lower():
+            raise RuntimeError(
+                "Export ran out of disk space while encoding the video. "
+                "Delete old videos or choose an output drive with more free space, then try again."
+            )
+        raise EncoderError(f"Video encoder ({enc_name}) failed: {detail}", enc_name)
     seconds = frames / cfg.fps
     thumb_path = ""
     if cfg.export_thumbnail:
@@ -766,11 +774,34 @@ def _render_video(cfg: MergeConfig, out_path: str, progress, encoder, lock) -> d
                             "-ac", "2", "-movflags", "+faststart", "-shortest", out_path],
                            capture_output=True, creationflags=creation)
         if r.returncode != 0:
-            raise RuntimeError("Adding the sound failed: " + r.stderr.decode("utf-8", "replace").strip()[-400:])
+            detail = r.stderr.decode("utf-8", "replace").strip()[-400:]
+            _rm(wav)
+            _rm(silent)
+            # FFmpeg can leave a truncated destination behind after filling the target volume.
+            # Remove it before returning so the next attempt does not inherit a misleading file.
+            _rm(out_path)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            if "no space left" in detail.lower() or "disk full" in detail.lower():
+                raise RuntimeError(
+                    "Export ran out of disk space while writing the final video. "
+                    "Delete old videos or choose an output drive with more free space, then try again."
+                )
+            raise RuntimeError("Adding the sound failed: " + detail)
         _rm(wav)
         _rm(silent)
     else:
-        os.replace(silent, out_path)
+        try:
+            os.replace(silent, out_path)
+        except OSError as e:
+            _rm(silent)
+            _rm(out_path)
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            if getattr(e, "errno", None) == 28 or "space" in str(e).lower():
+                raise RuntimeError(
+                    "Export ran out of disk space while moving the final video. "
+                    "Delete old videos or choose another output drive."
+                ) from e
+            raise
     try:
         os.rmdir(tmpdir)
     except OSError:

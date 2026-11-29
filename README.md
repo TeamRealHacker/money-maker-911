@@ -67,7 +67,7 @@
 | 🔍 Picture quality (v0.6.0) | ✅ Full-resolution pictures, Lanczos in premultiplied alpha, sprites built at their exact on-screen size, crisp anti-aliased round balls / rims / containers, sharp HiDPI preview, BT.709 high-quality export |
 | 🔁 Duplicate checker | ✅ Perceptual hash of sampled frames, skips or flags look-alikes in a batch (and vs. the whole output folder) |
 | 🌀 Escape | ✅ **Working** (spinning rings with gaps, rising pitch per escape, ball wears / evolves through your pictures, shatter, ESCAPED! ending) |
-| 🔵 **Glorp Countdown** | ✅ **Working** — deep midnight dense rings, orange/red comet ball, 960 → 0 countdown, chorus-sized ring cascade, gap waveform driven by **any uploaded song**, final `which song next?` |
+| 🔵 **Glorp Countdown** | ✅ **Working** — portrait arc composition with fine separated rings, a large dark core, a deliberate upper-left wedge, orange/red comet ball, 960 → 0 countdown, chorus cascade, gap waveform driven by **any uploaded song**, final `which song next?` |
 | 🧱 Breaker | ✅ **Working** (6 brick patterns, tough bricks, rising pitch per brick, balls multiply, CLEARED! ending) |
 | 🥛 Glass Rush (v0.7.0) | ✅ Rings of glass crack with every hit and shatter one by one, pitch rising |
 | 👻 Ghost Escape (v0.8.0) | ✅ Escape in the dark: a ghost light follows the ball, the front ring turns ghost every few seconds<br><img src="docs/demo-ghost.gif" width="180"> |
@@ -134,7 +134,7 @@ Everything it can do in one place:
 |---|------|--------------|--------------|
 | 1 | 🍉 **Merge Evolution** ✅ | Items drop into a ring and merge up tiers until the Final Form | *"Will it reach the Final Form?"* |
 | 2 | 🌀 **Escape** ✅ | A ball bounces inside spinning rings with gaps and tries to escape | *"How fast can it escape?"* |
-| 3 | 🔵 **Glorp Countdown** ✅ | Hundreds of midnight rings react to any uploaded song while an orange comet drops 960 to 0 | *"Which song next?"* |
+| 3 | 🔵 **Glorp Countdown** ✅ | Separated midnight arcs open into a dramatic wedge around a large dark core while any uploaded song drives the 960 → 0 comet countdown | *"which song next?"* |
 | 4 | 🎵 **Rhythmic** ✅ | Every bounce plays the next note of a melody | *"Recognize this melody?"* |
 | 5 | ✏️ **Drawer** ✅ | The ball leaves a trail that draws a hidden picture | *"You know this one?"* |
 | 6 | ➕ **Accumulate** ✅ | Every bounce spawns a new ball until the screen fills | *"How many until it overflows?"* |

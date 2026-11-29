@@ -1,13 +1,13 @@
-"""🔵 Glorp Countdown: a dense, song-reactive ring maze.
+"""🔵 Glorp Countdown: a separated, song-reactive portrait ring field.
 
 This mode is deliberately separate from Escape. Escape is a handful of physical rings; Glorp is the
-near-black, tightly packed visualizer shot: hundreds of hairline rings, an orange/red comet ball, a
-960 -> 0 centre countdown and a chorus-sized cascade. ``music_path`` is the source of the energy
-trace, so the same scene works with any mp3, wav, m4a, ogg or other FFmpeg-readable audio file.
+near-black visualizer shot: fine spaced arcs, a large dark core, an orange/red comet ball, a 960 -> 0
+centre countdown and a chorus-sized cascade. ``music_path`` is the source of the energy trace, so the
+same scene works with any mp3, wav, m4a, ogg or other FFmpeg-readable audio file.
 
 The simulation uses a small deterministic radial physics model instead of one Pymunk body per ring.
-That keeps 160+ rings fast enough for a 60 fps preview and for CPU exports while retaining gravity,
-wall bounces, rotating gaps, shockwaves and ring destruction.
+That keeps a large field fast enough for a 60 fps preview and CPU exports while retaining gravity, wall
+bounces, rotating gaps, shockwaves and ring destruction.
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ class GlorpSim:
         self.rng = random.Random(s)
         self.fx = random.Random(s * 7919 + 31)
         self.cx = cfg.width / 2
-        self.cy = cfg.height * 0.515
+        self.cy = cfg.height * cfg.glorp_center_y
         self.t = 0.0
         self.vt = 0.0
         self.bounces = 0
@@ -143,11 +143,20 @@ class GlorpSim:
         n = max(2, int(cfg.glorp_rings))
         spacing = (outer - inner) / max(1, n - 1)
         self.rings: list[GlorpRing] = []
+        # The reference is not a random pinwheel: its openings line up into one broad diagonal
+        # wedge. Sweep the gap from the outer upper-left toward the inner top, then add only a
+        # restrained seeded bend so each ring still feels hand-drawn and audio-reactive.
+        opening = math.radians(cfg.glorp_gap_angle_deg)
+        spread = math.radians(cfg.glorp_gap_spread_deg)
+        wobble = math.radians(cfg.glorp_gap_wobble_deg)
+        phase = self.rng.uniform(-math.pi, math.pi)
         for i in range(n):
             radius = outer - i * spacing       # outside first: the cascade reads top-to-centre
             gap = math.radians(max(8.0, cfg.glorp_gap_deg + self.rng.uniform(-cfg.glorp_gap_jitter,
                                                                                 cfg.glorp_gap_jitter)))
-            gap0 = self.rng.uniform(-math.pi, math.pi)
+            u = i / max(1, n - 1)
+            bend = wobble * math.sin(phase + u * math.tau * 1.35) * (0.35 + 0.65 * math.sin(math.pi * u))
+            gap0 = opening + (0.5 - u) * spread + bend
             direction = -1.0 if cfg.glorp_alternate and i % 2 else 1.0
             spin = math.radians(cfg.glorp_spin * (1.0 + i * cfg.glorp_spin_step)) * direction
             self.rings.append(GlorpRing(i, radius, gap, gap0, spin))

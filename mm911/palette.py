@@ -50,6 +50,7 @@ PAGES = [
     ("sec-export", "Settings · Export", "Settings"),
     ("sec-gameplay", "Settings · Gameplay", "Settings"),
     ("sec-themes", "Settings · Themes & look", "Settings"),
+    ("sec-glorp", "Settings · Glorp Countdown", "Settings"),
     ("sec-balls", "Settings · Balls", "Settings"),
     ("sec-bg", "Settings · Background", "Settings"),
     ("sec-effects", "Settings · Effects", "Settings"),

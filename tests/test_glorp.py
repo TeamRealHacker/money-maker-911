@@ -32,6 +32,24 @@ def test_glorp_reaches_zero_and_shatters_the_last_ring():
     assert any(event.kind == "final" for event in sim.events)
 
 
+def test_glorp_reference_defaults_have_spacing_and_a_swept_opening():
+    cfg = MergeConfig(mode="glorp")
+    assert cfg.glorp_rings < 128
+    assert cfg.glorp_core_radius > cfg.glorp_inner_radius * 0.8
+    assert cfg.glorp_outer_radius > 900
+    sim = GlorpSim(cfg, seed=3)
+    assert sim.rings[0].gap0 > sim.rings[-1].gap0
+    assert cfg.glorp_watermark == "glorpsim"
+    assert cfg.glorp_final_text == "which song next?"
+
+
+def test_old_glorp_saved_look_migrates_without_losing_music():
+    cfg = MergeConfig.from_dict({"mode": "glorp", "glorp_rings": 160, "music_path": "my-song.mp3",
+                                 "glorp_watermark": "custom", "glorp_gap_deg": 24})
+    assert cfg.glorp_rings == 96 and cfg.glorp_inner_radius == 225
+    assert cfg.music_path == "my-song.mp3" and cfg.glorp_watermark == "custom"
+
+
 def test_glorp_uses_any_decodable_song_for_duration_and_energy(tmp_path: Path):
     sr = 44100
     t = np.arange(sr * 2, dtype=np.float32) / sr

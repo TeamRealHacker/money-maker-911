@@ -1121,11 +1121,11 @@ from .modes.orbit3d import Orbit3DRenderer  # noqa: E402,F401
 
 
 class GlorpRenderer:
-    """Dark, dense-ring renderer for :class:`mm911.modes.glorp.GlorpSim`.
+    """Dark portrait arc renderer for :class:`mm911.modes.glorp.GlorpSim`.
 
-    It is intentionally standalone instead of inheriting the pastel Merge renderer. The ring walls
-    are drawn as short line segments so every gap can carry a living jagged waveform and every
-    frame can react to the uploaded song's envelope.
+    It is intentionally standalone instead of inheriting the pastel Merge renderer. Long smooth arc
+    walls preserve the negative space of the reference wedge, while short gap lips and the comet
+    react to the uploaded song's envelope.
     """
 
     def __init__(self, cfg, scale: float = 1.0):
@@ -1136,7 +1136,7 @@ class GlorpRenderer:
         self.H = int(round(cfg.height * scale))
         self.surface = pygame.Surface((self.W, self.H))
         self.cx = cfg.width * 0.5 * scale
-        self.cy = cfg.height * 0.515 * scale
+        self.cy = cfg.height * cfg.glorp_center_y * scale
         self.bg = self._background()
         self.f_counter = _font(cfg, int(cfg.glorp_counter_size * scale), path=cfg.counter_font_path)
         self.f_small = _font(cfg, max(8, int(25 * scale)), bold=False, path=cfg.watermark_font_path)
@@ -1145,21 +1145,24 @@ class GlorpRenderer:
         self._star_layer = None
 
     def _background(self) -> pygame.Surface:
-        """Midnight navy gradient with a restrained central blue haze and pinprick stars."""
+        """Deep blue/teal portrait atmosphere: enough lift to reveal spacing, never a flat disc."""
         s = pygame.Surface((self.W, self.H))
-        top, bottom = (4, 8, 24), (1, 2, 9)
-        for y in range(self.H):
-            k = y / max(1, self.H - 1)
-            s.fill(tuple(int(top[i] + (bottom[i] - top[i]) * k) for i in range(3)), (0, y, self.W, 1))
-        # A low-opacity haze behind the core helps the white rings separate from black without
-        # turning the shot into a neon gradient.
-        haze = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
-        radius = max(20, int(min(self.W, self.H) * 0.38))
-        for i in range(8, 0, -1):
-            r = int(radius * i / 8)
-            pygame.draw.circle(haze, (26, 64, 135, max(1, int(3 * (9 - i)))),
-                               (int(self.cx), int(self.cy)), r)
-        s.blit(haze, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        top, bottom = (11, 20, 31), (7, 18, 25)
+        # Build the bloom as pixels rather than alpha-blitting translucent circles: SDL's additive
+        # blend modes treat the RGB channels as opaque, which can turn a soft haze into a solid disc.
+        yy = np.arange(self.H, dtype=np.float32)[None, :]
+        xx = np.arange(self.W, dtype=np.float32)[:, None]
+        k = yy / max(1, self.H - 1)
+        arr = np.empty((self.W, self.H, 3), dtype=np.float32)
+        for ch in range(3):
+            arr[:, :, ch] = top[ch] + (bottom[ch] - top[ch]) * k
+        rx = max(1.0, self.W * 0.78)
+        ry = max(1.0, self.H * 0.47)
+        bloom = np.exp(-(((xx - self.cx) / rx) ** 2 + ((yy - self.cy) / ry) ** 2) * 2.0)
+        arr[:, :, 0] += bloom * 2.0
+        arr[:, :, 1] += bloom * 12.0
+        arr[:, :, 2] += bloom * 14.0
+        pygame.surfarray.blit_array(s, np.clip(arr, 0, 255).astype(np.uint8))
         rng = random.Random(self.cfg.seed * 31337 + 9)
         stars = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         for _ in range(min(260, max(40, int(self.W * self.H / 11000)))):
@@ -1179,15 +1182,20 @@ class GlorpRenderer:
         return (a + math.pi) % math.tau - math.pi
 
     def _ring_color(self, energy: float, index: int) -> tuple[int, int, int]:
-        # Pale blue at rest; almost white at a loud beat. The alternating rings are a very subtle
-        # tint shift, not a rainbow, so the visual stays faithful to the requested midnight look.
-        cold = (126, 173, 239) if index % 3 else (168, 205, 255)
-        return self._mix(cold, (248, 251, 255), 0.28 + 0.66 * energy)
+        # The outer walls are cool white; depth slowly falls toward blue/teal as the eye reaches
+        # the core. This keeps the palette intentional instead of making every line the same white.
+        total = max(1, int(self.cfg.glorp_rings) - 1)
+        depth = max(0.0, min(1.0, index / total))
+        cold = self._mix((199, 224, 246), (58, 155, 169), depth * 0.72)
+        t = 0.18 + 0.34 * energy
+        col = self._mix(cold, (248, 252, 255), t)
+        gain = max(0.25, min(1.35, self.cfg.glorp_ring_brightness))
+        return tuple(max(1, min(255, int(v * gain))) for v in col)
 
     def _draw_rings(self, sim) -> None:
         cfg, sc, S = self.cfg, self.scale, self.surface
         energy = sim.audio_energy
-        loud = min(1.0, energy * 0.8 + sim.audio_bass * 0.25)
+        loud = min(1.0, energy * 0.78 + sim.audio_bass * 0.32)
         for ring in sim.rings:
             age = sim.vt - ring.escaped_vt if ring.escaped_vt is not None else 0.0
             fade = max(0.0, 1.0 - age / 0.48) if ring.escaped_vt is not None else 1.0
@@ -1197,41 +1205,37 @@ class GlorpRenderer:
             if R <= 1:
                 continue
             centre = ring.gap0 + ring.angle
-            half = ring.gap * 0.5
-            # Keep a predictable segment budget at 4K as well as in the small live preview.
-            n = max(18, min(72, int(2 * math.pi * R / max(10.0, 18.0 * sc))))
-            pts: list[tuple[float, float, bool]] = []
-            for j in range(n + 1):
-                a = centre + half + (math.tau - ring.gap) * j / n
-                # Audio waveform only disturbs the two edges of the opening. It reads as a
-                # circular visualizer rather than making the whole ring wobble.
-                edge = min(1.0, abs(self._delta(a - centre)) / max(0.001, half))
-                wave_window = max(0.0, 1.0 - max(0.0, edge - 0.72) / 0.28)
-                wobble = (3.0 + 7.0 * loud) * cfg.glorp_visualizer * wave_window
-                wobble *= math.sin(j * 1.95 + sim.vt * (7.0 + energy * 8.0) + ring.index * 0.37)
-                rr = R + wobble * sc
-                pts.append((self.cx + rr * math.cos(a), self.cy + rr * math.sin(a), True))
+            # Loud passages open the lips a little wider; the wedge remains the same authored
+            # structure, but the uploaded song visibly breathes through it.
+            half = ring.gap * 0.5 * (1.0 + 0.18 * loud * cfg.glorp_visualizer)
+            rect = (int(self.cx - R), int(self.cy - R), max(2, int(2 * R)), max(2, int(2 * R)))
             base = self._ring_color(energy, ring.index)
-            # ring glow is made from a dim wide pass followed by the razor-thin pass.
-            glow = tuple(max(1, int(v * (0.10 + 0.22 * cfg.glorp_ring_glow) * fade)) for v in base)
-            sharp = tuple(max(1, int(v * fade)) for v in base)
-            for p0, p1 in zip(pts, pts[1:]):
-                pygame.draw.line(S, glow, p0[:2], p1[:2], max(1, int(round(2 * sc))))
-                pygame.draw.line(S, sharp, p0[:2], p1[:2], max(1, int(round(0.85 * sc))))
+            # pygame's arc primitive keeps the long wall genuinely continuous. The old short
+            # polyline budget created visible dashes and is the main reason the first version
+            # looked unlike the smooth reference image.
+            glow_gain = (0.07 + 0.14 * cfg.glorp_ring_glow) * fade
+            glow = tuple(max(1, min(255, int(v * glow_gain))) for v in base)
+            sharp = tuple(max(1, min(255, int(v * fade))) for v in base)
+            start = centre + half
+            stop = centre + math.tau - half
+            pygame.draw.arc(S, glow, rect, start, stop, max(1, int(round(2.0 * sc))))
+            pygame.draw.arc(S, sharp, rect, start, stop, max(1, int(round(cfg.glorp_ring_thickness * sc))))
 
-            # Jagged gap lips: two short waveforms expand with vocals / bass and remain visible
-            # even when the opening itself is dark.
+            # Only the two lips of the opening are jagged. Keep them short: a long waveform here
+            # fills the wedge again at preview size, while this small live edge gives the audio a
+            # visible voice without sacrificing the reference's negative space.
+            points = max(8, int(cfg.glorp_wave_points))
             for side in (-1.0, 1.0):
                 lip: list[tuple[float, float]] = []
-                count = 12
-                for q in range(count + 1):
-                    aa = centre + side * (half + q * (0.12 + 0.04 * energy))
-                    amp = (2.0 + 8.0 * loud) * cfg.glorp_visualizer * (1.0 - q / (count + 2))
-                    rr = R + amp * math.sin(q * 2.35 + ring.index * 0.23 + sim.vt * 10.0)
+                for q in range(points + 1):
+                    aa = centre + side * (half + q * (0.025 + 0.010 * energy))
+                    falloff = 1.0 - q / (points + 2)
+                    amp = (0.7 + 3.8 * loud) * cfg.glorp_visualizer * cfg.glorp_gap_wave * falloff
+                    rr = R + amp * math.sin(q * 2.18 + ring.index * 0.23 + sim.vt * (8.0 + loud * 7.0)) * sc
                     lip.append((self.cx + rr * math.cos(aa), self.cy + rr * math.sin(aa)))
-                lip_col = self._mix((180, 213, 255), (255, 255, 255), loud * 0.85)
+                lip_col = self._mix((145, 198, 220), (248, 252, 255), loud * 0.62)
                 lip_col = tuple(max(1, int(v * fade)) for v in lip_col)
-                pygame.draw.lines(S, lip_col, False, lip, max(1, int(round(1.2 * sc))))
+                pygame.draw.lines(S, lip_col, False, lip, max(1, int(round(cfg.glorp_ring_thickness * sc))))
 
     def _draw_core(self, sim) -> None:
         cfg, sc, S = self.cfg, self.scale, self.surface
@@ -1242,8 +1246,8 @@ class GlorpRenderer:
         for q in range(5, 0, -1):
             rr = int(r + q * 4 * sc)
             pygame.draw.circle(core, (1, 4, 14, max(2, 18 - q * 2)), (c, c), rr)
-        pygame.draw.circle(core, (2, 5, 16, 245), (c, c), int(r))
-        pygame.draw.circle(core, (71, 118, 202, 100), (c, c), int(r), max(1, int(1.2 * sc)))
+        pygame.draw.circle(core, (11, 5, 18, 255), (c, c), int(r))
+        pygame.draw.circle(core, (184, 207, 224, 175), (c, c), int(r), max(1, int(1.15 * sc)))
         S.blit(core, (int(self.cx - c), int(self.cy - c)))
         text = str(sim.counter)
         counter_col = color_or(cfg.glorp_counter_color, (245, 248, 255))

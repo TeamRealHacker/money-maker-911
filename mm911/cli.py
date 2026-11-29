@@ -20,9 +20,13 @@ def _add_look_args(sp) -> None:
     sp.add_argument("--mode", choices=MODES, help="game mode: " + ", ".join(MODES) + " (default merge)")
     sp.add_argument("--picture", help="Drawer: the picture the brush reveals (default: your first tier picture)")
     sp.add_argument("--rings", type=int, help="Escape: number of rings (1-30)")
-    sp.add_argument("--glorp-rings", type=int, help="Glorp: dense ring count (24-320)")
+    sp.add_argument("--glorp-rings", type=int, help="Glorp: separated arc count (24-320)")
     sp.add_argument("--counter-start", type=int, help="Glorp: starting countdown (default 960)")
     sp.add_argument("--visualizer", type=float, help="Glorp: song-reactive gap waveform strength")
+    sp.add_argument("--glorp-core", type=float, help="Glorp: dark core radius in design pixels")
+    sp.add_argument("--glorp-inner", type=float, help="Glorp: first arc radius")
+    sp.add_argument("--glorp-outer", type=float, help="Glorp: outer arc radius")
+    sp.add_argument("--glorp-gap-sweep", type=float, help="Glorp: opening wedge sweep in degrees")
     sp.add_argument("--gap", type=float, help="Escape: ring gap in degrees")
     sp.add_argument("--ring-spin", type=float, help="Escape: ring spin in degrees/second")
     sp.add_argument("--bricks", type=int, help="Breaker: brick rows")
@@ -96,7 +100,7 @@ def _parse_value(cur, raw: str):
 def apply_args(cfg: MergeConfig, a) -> MergeConfig:
     if a.length:
         cfg.max_seconds = LENGTH_PRESETS[a.length + "s"]
-    simple = {"mode": "mode", "picture": "drawer_picture", "rings": "escape_rings", "glorp_rings": "glorp_rings", "counter_start": "glorp_counter_start", "visualizer": "glorp_visualizer", "gap": "escape_gap_deg", "ring_spin": "escape_spin",
+    simple = {"mode": "mode", "picture": "drawer_picture", "rings": "escape_rings", "glorp_rings": "glorp_rings", "counter_start": "glorp_counter_start", "visualizer": "glorp_visualizer", "glorp_core": "glorp_core_radius", "glorp_inner": "glorp_inner_radius", "glorp_outer": "glorp_outer_radius", "glorp_gap_sweep": "glorp_gap_spread_deg", "gap": "escape_gap_deg", "ring_spin": "escape_spin",
               "bricks": "breaker_rows", "seconds": "max_seconds", "fps": "fps", "tiers": "tiers", "shape": "container_shape",
               "gravity": "gravity", "bounce": "bounce", "friction": "friction", "spin": "container_spin",
               "ball_scale": "ball_scale", "drop_interval": "spawn_interval", "bg": "bg_mode", "bg_angle": "bg_angle",
@@ -218,7 +222,7 @@ def preflight_cmd(a) -> None:
         ff_ok = False
     cfg = MergeConfig.load(a.preset) if a.preset else MergeConfig()
     apply_args(cfg, a)
-    res = preflight.check(cfg, a.out, ffmpeg_ok=ff_ok)
+    res = preflight.check(cfg, a.out, ffmpeg_ok=ff_ok, count=max(1, min(500, int(a.count or 1))))
     res["summary"] = preflight.summary(res)
     print(json.dumps(res, indent=2))
     if res["errors"]:
@@ -338,6 +342,7 @@ def main(argv=None) -> None:
     pf = sub.add_parser("preflight", help="Check the settings before a render (what would fail?)")
     pf.add_argument("--preset", help="check a preset instead of the defaults")
     pf.add_argument("--out", default="output", help="output folder to check")
+    pf.add_argument("--count", type=int, default=1, help="reserve space for this many videos")
     _add_look_args(pf)
     k = sub.add_parser("colab", help="Google Colab GPU rendering: check / quota / pack / render")
     k.add_argument("action", choices=["check", "quota", "pack", "render"])

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
+import wave
 from pathlib import Path
 
 from .config import MergeConfig, MODES, MIN_TIERS, MAX_TIERS
@@ -43,7 +45,53 @@ def _item(level: str, area: str, message: str, fix: str = "", key: str = "") -> 
     return {"level": level, "area": area, "message": message, "fix": fix, "key": key}
 
 
-def check(cfg: MergeConfig, output_dir: str = "", ffmpeg_ok: bool | None = None) -> dict:
+def _duration_guess(cfg: MergeConfig) -> float:
+    """Conservative duration used only for storage advice, never for rendering.
+
+    A WAV header is cheap to inspect. For arbitrary FFmpeg-readable formats we intentionally use the
+    180 second safety cap rather than guessing from file size: a long song should trigger a warning
+    before export, not reproduce the user's "No space left on device" failure.
+    """
+    if cfg.mode == "glorp":
+        music = getattr(cfg, "music_path", "") or ""
+        if music and getattr(cfg, "glorp_follow_song", True):
+            try:
+                with wave.open(music, "rb") as wav:
+                    seconds = wav.getnframes() / max(1, wav.getframerate())
+                return min(180.0, max(3.0, seconds))
+            except (OSError, EOFError, wave.Error):
+                return 180.0
+        return min(180.0, max(3.0, float(getattr(cfg, "glorp_duration", 49.0))))
+    return 180.0 if getattr(cfg, "until_finished", False) else min(180.0, max(1.0, float(cfg.max_seconds)))
+
+
+def _storage_estimate(cfg: MergeConfig, count: int) -> tuple[int, int, float]:
+    """Return (bytes on output for the batch, bytes needed in the temp workspace, seconds).
+
+    This intentionally overestimates a CRF encode. It is a warning before export, not a promise of
+    an exact MP4 size; a textured user background can compress very differently from a ring scene.
+    """
+    resolution_mbps = {"720p": 3.5, "1080p": 7.5, "1440p": 13.0, "4k": 26.0}
+    quality_factor = {"max": 1.35, "high": 1.0, "balanced": 0.70, "small": 0.48}
+    mbps = resolution_mbps.get(getattr(cfg, "export_resolution", "1080p"), 7.5)
+    mbps *= quality_factor.get(getattr(cfg, "export_quality", "high"), 1.0)
+    if getattr(cfg, "export_codec", "h264") == "h265":
+        mbps *= 0.72
+    seconds = _duration_guess(cfg) + max(1.0, float(getattr(cfg, "end_hold_seconds", 2.0)))
+    video_bytes = mbps * 1_000_000 / 8 * seconds
+    audio_bytes = (int(getattr(cfg, "audio_bitrate", 192)) * 1000 / 8 * seconds) if getattr(cfg, "export_audio", True) else 0
+    one = (video_bytes + audio_bytes) * 1.22 + 2 * 1024 * 1024  # mux metadata + thumbnail/slack
+    # render.py writes a silent video in tempfile, then briefly holds it beside the final output
+    # while FFmpeg muxes the song. It is not safe to check only the selected output drive.
+    temp_one = video_bytes * 1.18 + 8 * 1024 * 1024
+    return int(one * max(1, int(count))), int(temp_one), seconds
+
+
+def _fmt_mb(n: int | float) -> str:
+    return f"{max(0.1, float(n)) / (1024 ** 2):.0f} MB"
+
+
+def check(cfg: MergeConfig, output_dir: str = "", ffmpeg_ok: bool | None = None, count: int = 1) -> dict:
     """Run every check; returns {"items": [...], "errors": n, "warnings": n, "ready": bool}."""
     items: list[dict] = []
     c = cfg
@@ -125,23 +173,53 @@ def check(cfg: MergeConfig, output_dir: str = "", ffmpeg_ok: bool | None = None)
     # ---- environment ----
     if ffmpeg_ok is False:
         items.append(_item("error", "FFmpeg", "FFmpeg was not found", FFMPEG_HINT, "ffmpeg"))
+    # ---- target and temporary-device capacity ----
     free_gb = None
+    temp_free_gb = None
+    required_bytes, temp_required_bytes, estimate_seconds = _storage_estimate(c, count)
     try:
         usage = shutil.disk_usage(where if ok else os.getcwd())
-        free_gb = usage.free / (1024 ** 3)
-        if free_gb < 2:
-            items.append(_item("error", "Disk", f"only {free_gb:.1f} GB free",
-                               "free some space - a 1080p short is ~10-30 MB", "disk"))
-        elif free_gb < 8:
-            items.append(_item("warning", "Disk", f"{free_gb:.1f} GB free",
-                               "batches of 100+ videos need a few GB", "disk"))
+        free_bytes = usage.free
+        free_gb = free_bytes / (1024 ** 3)
+        if free_bytes < required_bytes:
+            items.append(_item(
+                "error", "Disk", f"target has {free_gb:.1f} GB free, but this {int(count)}-video export may need "
+                f"about {_fmt_mb(required_bytes)}",
+                "delete old MP4s, choose another drive, or lower resolution / length", "output_dir"))
+        elif free_gb < 2:
+            # Keep the original safety rail: a nearly-full target can fill between preflight and
+            # FFmpeg's final mux even when this one estimate happens to fit.
+            items.append(_item(
+                "error", "Disk", f"only {free_gb:.1f} GB free on the target drive",
+                "delete old MP4s or choose another output drive before rendering", "output_dir"))
+        elif free_gb < 8 or free_bytes < int(required_bytes * 1.35):
+            items.append(_item(
+                "warning", "Disk", f"{free_gb:.1f} GB free · reserve about {_fmt_mb(required_bytes)} for this export",
+                "leave headroom for FFmpeg's temporary file or choose a roomier drive", "output_dir"))
     except OSError:
-        pass
+        free_bytes = None
+
+    # tempfile.gettempdir() can be on a separate full system/USB volume. This is the exact place
+    # where render.py's libx264 stage writes before it moves the finished file to the chosen folder.
+    try:
+        temp_usage = shutil.disk_usage(tempfile.gettempdir())
+        temp_free_bytes = temp_usage.free
+        temp_free_gb = temp_free_bytes / (1024 ** 3)
+        if temp_free_bytes < temp_required_bytes:
+            items.append(_item(
+                "error", "Working disk", f"temporary workspace has {temp_free_gb:.1f} GB free, but FFmpeg may need "
+                f"about {_fmt_mb(temp_required_bytes)}",
+                "clear the system temp folder or set TMP/TEMP to a drive with more space", "disk"))
+    except OSError:
+        temp_free_bytes = None
 
     errors = sum(1 for i in items if i["level"] == "error")
     warnings = sum(1 for i in items if i["level"] == "warning")
     return {"items": items, "errors": errors, "warnings": warnings,
-            "ready": errors == 0, "free_gb": round(free_gb, 1) if free_gb else None,
+            "ready": errors == 0, "free_gb": round(free_gb, 1) if free_gb is not None else None,
+            "temp_free_gb": round(temp_free_gb, 1) if temp_free_gb is not None else None,
+            "estimated_mb": round(required_bytes / (1024 ** 2)),
+            "estimated_seconds": round(estimate_seconds, 1), "batch_count": max(1, int(count)),
             "output_dir": where}
 
 
