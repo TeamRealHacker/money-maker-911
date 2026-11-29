@@ -1205,9 +1205,10 @@ class GlorpRenderer:
             if R <= 1:
                 continue
             centre = ring.gap0 + ring.angle
+            visible_centre = -centre  # pygame arc angles run opposite to screen-space atan2
             # Loud passages open the lips a little wider; the wedge remains the same authored
             # structure, but the uploaded song visibly breathes through it.
-            half = ring.gap * 0.5 * (1.0 + 0.18 * loud * cfg.glorp_visualizer)
+            half = ring.gap * 0.5 * (1.0 + 0.24 * loud * cfg.glorp_visualizer)
             rect = (int(self.cx - R), int(self.cy - R), max(2, int(2 * R)), max(2, int(2 * R)))
             base = self._ring_color(energy, ring.index)
             # pygame's arc primitive keeps the long wall genuinely continuous. The old short
@@ -1228,7 +1229,7 @@ class GlorpRenderer:
             for side in (-1.0, 1.0):
                 lip: list[tuple[float, float]] = []
                 for q in range(points + 1):
-                    aa = centre + side * (half + q * (0.025 + 0.010 * energy))
+                    aa = visible_centre + side * (half + q * (0.025 + 0.010 * energy))
                     falloff = 1.0 - q / (points + 2)
                     amp = (0.7 + 3.8 * loud) * cfg.glorp_visualizer * cfg.glorp_gap_wave * falloff
                     rr = R + amp * math.sin(q * 2.18 + ring.index * 0.23 + sim.vt * (8.0 + loud * 7.0)) * sc
@@ -1239,29 +1240,67 @@ class GlorpRenderer:
 
     def _draw_core(self, sim) -> None:
         cfg, sc, S = self.cfg, self.scale, self.surface
+        energy = sim.audio_energy
+        bass = sim.audio_bass
+        loud = min(1.0, energy * 0.68 + bass * 0.42)
         r = cfg.glorp_core_radius * sc
+        # A restrained beat halo makes the uploaded song unmistakable even when the comet is near
+        # an edge. It breathes outside the core, then the opaque centre keeps the countdown legible.
+        halo_r = r + (12.0 + 34.0 * loud) * sc
+        halo = pygame.Surface((int(2 * halo_r + 12 * sc), int(2 * halo_r + 12 * sc)), pygame.SRCALPHA)
+        hc = halo.get_width() // 2
+        halo_col = self._mix((42, 119, 196), (105, 228, 239), loud)
+        for q in range(7, 0, -1):
+            rr = int(r + (halo_r - r) * q / 7.0)
+            alpha = int((3.0 + 17.0 * loud) * (8 - q) / 7.0)
+            pygame.draw.circle(halo, (*halo_col, max(2, alpha)), (hc, hc), rr,
+                               max(1, int((1.0 + 1.5 * loud) * sc)))
+        S.blit(halo, (int(self.cx - hc), int(self.cy - hc)))
+
         # Opaque core sits on top of the inner rings, matching the reference's dark centrepiece.
         core = pygame.Surface((int(2 * r + 18 * sc), int(2 * r + 18 * sc)), pygame.SRCALPHA)
         c = core.get_width() // 2
         for q in range(5, 0, -1):
             rr = int(r + q * 4 * sc)
-            pygame.draw.circle(core, (1, 4, 14, max(2, 18 - q * 2)), (c, c), rr)
+            alpha = max(2, min(42, 14 - q * 2 + int(22 * loud)))
+            pygame.draw.circle(core, (1, 4, 14, alpha), (c, c), rr)
         pygame.draw.circle(core, (11, 5, 18, 255), (c, c), int(r))
         pygame.draw.circle(core, (184, 207, 224, 175), (c, c), int(r), max(1, int(1.15 * sc)))
         S.blit(core, (int(self.cx - c), int(self.cy - c)))
+
+    def _draw_counter(self, sim) -> None:
+        """Draw the countdown above the orb so an orb inside the core never hides 810 -> 0."""
+        cfg, sc, S = self.cfg, self.scale, self.surface
         text = str(sim.counter)
         counter_col = color_or(cfg.glorp_counter_color, (245, 248, 255))
         ts = self.f_counter.render(text, True, counter_col)
-        # A tiny navy shadow keeps the number crisp on bright shockwaves.
+        # A tiny navy shadow keeps the number crisp on bright shockwaves and the comet.
         sh = self.f_counter.render(text, True, (0, 0, 0))
         sh.set_alpha(170)
         x, y = int(self.cx - ts.get_width() / 2), int(self.cy - ts.get_height() / 2)
         S.blit(sh, (x + max(1, int(2 * sc)), y + max(1, int(3 * sc))))
         S.blit(ts, (x, y))
         if cfg.glorp_watermark and sim.vt <= cfg.glorp_watermark_seconds:
+            fade = max(0.0, 1.0 - sim.vt / max(0.1, cfg.glorp_watermark_seconds))
             wm = self.f_small.render(cfg.glorp_watermark, True, (182, 204, 239))
-            wm.set_alpha(int(210 * max(0.0, 1.0 - sim.vt / max(0.1, cfg.glorp_watermark_seconds))))
-            S.blit(wm, (int(self.cx - wm.get_width() / 2), int(self.H * cfg.glorp_watermark_y)))
+            wm.set_alpha(int(155 * fade))
+            # The old percentage position landed on top of the countdown at portrait scale. Keep
+            # custom placement when it is safe, otherwise lift the label just above the core rim.
+            requested_y = int(self.H * cfg.glorp_watermark_y)
+            safe_y = int(self.cy - cfg.glorp_core_radius * self.scale - wm.get_height() - 8 * self.scale)
+            wm_y = max(int(6 * self.scale), min(requested_y, safe_y))
+            pad_x, pad_y = max(4, int(6 * self.scale)), max(2, int(3 * self.scale))
+            label = pygame.Surface((wm.get_width() + pad_x * 2, wm.get_height() + pad_y * 2), pygame.SRCALPHA)
+            label_rect = label.get_rect()
+            pygame.draw.rect(label, (3, 10, 24, int(105 * fade)), label_rect,
+                             border_radius=max(2, int(5 * self.scale)))
+            pygame.draw.rect(label, (108, 161, 190, int(75 * fade)), label_rect,
+                             width=max(1, int(self.scale)), border_radius=max(2, int(5 * self.scale)))
+            shadow = self.f_small.render(cfg.glorp_watermark, True, (1, 5, 15))
+            shadow.set_alpha(int(125 * fade))
+            label.blit(shadow, (pad_x + max(1, int(1.5 * self.scale)), pad_y + max(1, int(1.5 * self.scale))))
+            label.blit(wm, (pad_x, pad_y))
+            S.blit(label, (int(self.cx - label.get_width() / 2), wm_y - pad_y))
 
     def _draw_shockwaves(self, sim) -> None:
         S, sc = self.surface, self.scale
@@ -1292,8 +1331,11 @@ class GlorpRenderer:
             pygame.draw.circle(S, col, (int(tx * sc), int(ty * sc)), radius)
         speed = math.hypot(sim.ball.body.velocity.x, sim.ball.body.velocity.y)
         speed_k = min(1.0, speed / max(1.0, cfg.glorp_ball_speed * 1.8))
-        heat = max(sim.heat, speed_k * 0.25)
-        r = cfg.glorp_ball_radius * sc
+        energy = sim.audio_energy
+        bass = sim.audio_bass
+        pulse = 1.0 + 0.10 * energy + 0.08 * bass
+        heat = max(sim.heat, speed_k * 0.25, energy * 0.18)
+        r = cfg.glorp_ball_radius * sc * pulse
         for q in range(7, 0, -1):
             rr = r * (1.0 + q * 0.55)
             alpha = int(8 + 22 * cfg.glorp_ball_glow * (8 - q) / 7)
@@ -1321,8 +1363,9 @@ class GlorpRenderer:
         S.blit(self.bg, (0, 0))
         self._draw_rings(sim)
         self._draw_shockwaves(sim)
-        self._draw_ball(sim)
         self._draw_core(sim)
+        self._draw_ball(sim)
+        self._draw_counter(sim)
         self._draw_particles(sim)
         cfg = self.cfg
         if sim.finished_at is not None:

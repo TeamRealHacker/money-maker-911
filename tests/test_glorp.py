@@ -1,4 +1,5 @@
 """🔵 Glorp Countdown: dense, audio-reactive rings and an uploadable music track."""
+import math
 import os
 import wave
 from pathlib import Path
@@ -7,6 +8,8 @@ import numpy as np
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame  # noqa: E402
 
 from mm911.config import MergeConfig  # noqa: E402
 from mm911.modes.glorp import GlorpSim  # noqa: E402
@@ -41,6 +44,67 @@ def test_glorp_reference_defaults_have_spacing_and_a_swept_opening():
     assert sim.rings[0].gap0 > sim.rings[-1].gap0
     assert cfg.glorp_watermark == "glorpsim"
     assert cfg.glorp_final_text == "which song next?"
+
+
+def test_glorp_ball_starts_inside_the_visible_countdown_core():
+    cfg = MergeConfig(mode="glorp", width=1080, height=1920)
+    sim = GlorpSim(cfg, seed=4)
+    p = sim.ball.body.position
+    assert 0 < p.x < cfg.width and 0 < p.y < cfg.height
+    d = math.hypot(p.x - sim.cx, p.y - sim.cy)
+    assert sim._counter_clear_radius() <= d <= sim._core_ball_radius()
+    assert d + sim.ball.radius <= cfg.glorp_core_radius + 1e-6
+
+
+def test_glorp_physics_gap_matches_the_drawn_gap():
+    cfg = MergeConfig(mode="glorp")
+    sim = GlorpSim(cfg, seed=4)
+    ring = sim.rings[0]
+    visible = -(ring.gap0 + ring.angle)
+    assert sim._in_gap(ring, visible, 0.0)
+    assert not sim._in_gap(ring, visible + np.pi, 0.0)
+
+
+def test_glorp_keeps_the_whole_ball_inside_the_field():
+    cfg = MergeConfig(mode="glorp", glorp_duration=4, max_seconds=4)
+    sim = GlorpSim(cfg, seed=7)
+    while not sim.done:
+        sim.step(1 / 30)
+        p = sim.ball.body.position
+        d = math.hypot(p.x - sim.cx, p.y - sim.cy)
+        margin = sim._frame_margin()
+        assert d + sim.ball.radius <= cfg.glorp_core_radius + 1e-6
+        assert sim._counter_clear_radius() - 1e-6 <= d <= sim._core_ball_radius() + 1e-6
+        assert d + sim.ball.radius <= cfg.glorp_outer_radius + 1e-6
+        assert margin - 1e-6 <= p.x <= cfg.width - margin + 1e-6
+        assert margin - 1e-6 <= p.y <= cfg.height - margin + 1e-6
+
+
+def test_glorp_music_changes_the_rendered_picture():
+    cfg = MergeConfig(mode="glorp", glorp_rings=32)
+    quiet = GlorpSim(cfg, seed=8)
+    loud = GlorpSim(cfg, seed=8)
+    quiet._energy = lambda t=None: 0.04
+    loud._energy = lambda t=None: 1.0
+    quiet_render = renderer_for(cfg, 0.25)
+    loud_render = renderer_for(cfg, 0.25)
+    quiet_frame = pygame.surfarray.array3d(quiet_render.draw(quiet)).copy()
+    loud_frame = pygame.surfarray.array3d(loud_render.draw(loud)).copy()
+    quiet_render.close()
+    loud_render.close()
+    assert np.abs(loud_frame.astype(np.int16) - quiet_frame.astype(np.int16)).sum() > 1000
+
+
+def test_glorp_ball_is_visible_inside_the_core():
+    cfg = MergeConfig(mode="glorp", glorp_rings=32)
+    sim = GlorpSim(cfg, seed=8)
+    render = renderer_for(cfg, 0.25)
+    frame = pygame.surfarray.array3d(render.draw(sim))
+    render.close()
+    x = int(sim.ball.body.position.x * 0.25)
+    y = int(sim.ball.body.position.y * 0.25)
+    patch = frame[max(0, x - 3):x + 4, max(0, y - 3):y + 4]
+    assert patch.size and int(patch[:, :, 0].max()) > int(patch[:, :, 1].max())
 
 
 def test_old_glorp_saved_look_migrates_without_losing_music():
