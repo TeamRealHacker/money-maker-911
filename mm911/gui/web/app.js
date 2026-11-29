@@ -138,6 +138,27 @@ const mm = {
     if (!h || Object.values(MODE_HOOKS).includes(h) || (state.hooks || []).includes(h)) patch.hook = MODE_HOOKS[key] || h;
     return mm.set(patch);
   },
+  focusSettings(key) {
+    const d = $(key === "glorp" || (state.config && state.config.mode) === "glorp" ? "#sec-glorp" : "#sec-gameplay");
+    const inspector = $("#inspector");
+    if (!d) return;
+    d.hidden = false;
+    d.open = true;
+    if (inspector) inspector.scrollTo({ top: Math.max(0, d.offsetTop - 12), behavior: "smooth" });
+    d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash");
+  },
+  async applyGlorpLook() {
+    await mm.set({
+      mode: "glorp", glorp_rings: 96, glorp_center_y: 0.505, glorp_inner_radius: 225,
+      glorp_outer_radius: 1050, glorp_ring_thickness: 1.25, glorp_gap_deg: 34,
+      glorp_gap_angle_deg: 120, glorp_gap_spread_deg: 60, glorp_gap_wobble_deg: 9,
+      glorp_ring_glow: 0.42, glorp_ring_brightness: 0.93, glorp_visualizer: 0.68,
+      glorp_gap_wave: 0.58, glorp_core_radius: 210, glorp_counter_size: 108,
+      glorp_watermark: "glorpsim", glorp_final_text: "which song next?",
+    });
+    mm.focusSettings("glorp");
+    toast("Reference look restored ✓", "good");
+  },
   async set(patch) {
     clearTimeout(pendTimer);                 // a slider's pending value must not land after this one
     pending = {};
@@ -447,6 +468,7 @@ const mm = {
     if (id === "library") return mm.openLibrary();
     if (id === "publish") return mm.openPublish();
     if (id === "colab") return mm.openColab();
+    if (id === "sec-glorp") return mm.setMode("glorp").then(() => mm.focusSettings("glorp"));
     if (id && id.startsWith("sec-")) {
       const d = document.getElementById(id);
       if (d) { d.open = true; if (d.scrollIntoView) d.scrollIntoView({ block: "center", behavior: "smooth" }); }
@@ -1116,7 +1138,19 @@ const mm = {
     const u = state.update || {};
     call("open_url", u.url || "https://github.com/TeamRealHacker/money-maker-911/releases");
   },
+  async ensureRenderSpace(count = 1) {
+    let r = null;
+    try { r = await call("preflight", count); } catch (e) { return true; }
+    state.preflight = r;
+    paintPreflight(count, r);
+    if (r && !r.ready) {
+      toast(r.summary || "Free up space or choose another output drive", "bad");
+      return false;
+    }
+    return true;
+  },
   async renderOne() {
+    if (!(await mm.ensureRenderSpace(1))) return;
     if (!(await call("render_one"))) return toast("Already rendering, hold on…");
     mm.progress({ i: 0, n: 1, p: 0 });
   },
@@ -1190,6 +1224,7 @@ const mm = {
   },
   async runQuick() {
     const n = mm.quickCount || 1;
+    if (!(await mm.ensureRenderSpace(n))) return;
     const upload = !!($("#quickupload") || {}).checked && !($("#quickupload") || {}).disabled;
     const vary = !!($("#quickvary") || {}).checked;
     const wins = !!($("#quickwins") || {}).checked;
@@ -1213,6 +1248,7 @@ const mm = {
 
   async renderBatch() {
     const n = Math.max(1, Math.min(500, parseInt($("#count").value || "10") || 10));
+    if (!(await mm.ensureRenderSpace(n))) return;
     if (!(await call("render_batch", n, $("#rand").checked, $("#wins").checked))) return toast("Already rendering, hold on…");
     mm.progress({ i: 0, n, p: 0 });
   },
@@ -1320,25 +1356,6 @@ function lengths() {
 
 // ---- v0.23.0 mode sections (bowling, stacker, bubble, hole, zoom) ----
 const MODE_SECTIONS_V023 = `
-  <details open data-modes="glorp" class="glorp-settings"><summary>🔵 Glorp Countdown</summary>
-    <div class="glorp-note">Dense rings, a live song waveform and a countdown from <b>960</b> to <b>0</b>.</div>
-    <div class="row"><span>Your song</span><span><button class="primary sm" onclick="mm.pick('music_path','sound')">Add any song…</button> <button class="ghost sm play" onclick="mm.listen('music')" title="Listen to your song">▶</button> <button class="link" onclick="mm.set({music_path:''})">clear</button></span></div>
-    <div class="hint" id="glorpmusicname">Use any mp3, wav, m4a, ogg, flac or other FFmpeg-readable audio file.</div>
-    <div class="row"><span>Music volume</span><input type="range" data-k="music_volume" min="0" max="1" step="0.05"></div>
-    <div class="row"><span>Follow song length</span><input type="checkbox" data-k="glorp_follow_song"></div>
-    <div class="row"><span>Fallback seconds</span><input type="range" data-k="glorp_duration" min="3" max="120" step="1"></div>
-    <div class="row"><span>Rings</span><input type="range" data-k="glorp_rings" min="24" max="320"></div>
-    <div class="row"><span>Countdown start</span><input type="range" data-k="glorp_counter_start" min="100" max="3000" step="10"></div>
-    <div class="row"><span>Gap rotation</span><input type="range" data-k="glorp_spin" min="-90" max="90"></div>
-    <div class="row"><span>Gravity</span><input type="range" data-k="glorp_gravity" min="0" max="4000" step="50"></div>
-    <div class="row"><span>Ball speed</span><input type="range" data-k="glorp_ball_speed" min="200" max="1800" step="25"></div>
-    <div class="row"><span>Trail dots</span><input type="range" data-k="glorp_trail" min="0" max="40"></div>
-    <div class="row"><span>Visualizer response</span><input type="range" data-k="glorp_visualizer" min="0" max="2" step="0.05"></div>
-    <div class="row"><span>Auto-clear / winnable</span><input type="checkbox" data-k="glorp_auto_clear"></div>
-    <div class="row col"><span>Watermark</span><input type="text" data-k="glorp_watermark"></div>
-    <div class="row col"><span>Final text</span><input type="text" data-k="glorp_final_text"></div>
-    <div class="hint">The audio is mixed into the export and its energy animates the jagged gap lips. Choose a song in this panel or in Sounds · Music.</div>
-  </details>
   <details open data-modes="bowling"><summary>🎳 Bowling Strike</summary>
     <div class="row"><span>Pins</span><input type="range" data-k="bowling_pins" min="1" max="15"></div>
     <div class="row"><span>Rows</span><input type="range" data-k="bowling_rows" min="1" max="8"></div>
@@ -1442,6 +1459,12 @@ function fill() {
   document.querySelectorAll("#modes a[data-mode]").forEach((a) => a.classList.toggle("on", a.dataset.mode === mode));
   const mt = MODES.find((m) => m[1] === mode);
   if ($("#modetitle") && mt) $("#modetitle").textContent = mt[0].replace(/^\S+\s/, "");
+  if ($("#sideMode") && mt) $("#sideMode").textContent = mt[0].replace(/^\S+\s/, "");
+  if ($("#sideHook")) $("#sideHook").textContent = MODE_HOOKS[mode] || c.hook || "Ready for the next Short.";
+  if ($("#sideSong")) $("#sideSong").textContent = c.music_path
+    ? "♪ " + c.music_path.split(/[\\/]/).pop()
+    : "No music attached";
+  if ($("#sideSongDot")) $("#sideSongDot").classList.toggle("on", !!c.music_path);
   if ($("#winslabel")) $("#winslabel").textContent = { merge: "Only Final Form wins", escape: "Only full escapes", glorp: "Only reached 0", breaker: "Only cleared walls", glass: "Only fully shattered", ghost: "Only full escapes", rhythmic: "Only full escapes", accumulate: "Only reached target", drawer: "Only fully painted", tower: "Only fully shattered", battle: "Only a clear winner", weapon: "Only a clear winner", plinko: "Only reached the jackpot", race: "Only a clear winner", flip: "Only reached target", snake: "Only reached target", chain: "Only full chains", countdown: "Only one survivor", colorsort: "Only fully sorted", voting: "Only a clear winner", bowling: "Only a STRIKE", stacker: "Only full towers", bubble: "Only all popped", hole: "Only all eaten", zoom: "Only reached INFINITE" }[mode] || "Only wins";
   document.querySelectorAll("[data-k]").forEach((el) => {
     if (el === document.activeElement && el.type === "text") return;   // don't fight the user's typing
@@ -1483,11 +1506,13 @@ function fill() {
 // Preflight: ask Python what would stop this render, and show it right above the Render button.
 // Runs debounced (it is cheap and offline) so the banner is always about the current settings.
 let pfTimer = null;
-function paintPreflight() {
+function paintPreflight(count = 1, known = null) {
   clearTimeout(pfTimer);
   pfTimer = setTimeout(async () => {
-    let r = null;
-    try { r = await pywebview.api.preflight(); } catch (e) { return; }
+    let r = known;
+    if (!r) {
+      try { r = await pywebview.api.preflight(count); } catch (e) { return; }
+    }
     const box = $("#preflight"), sum = $("#pfsum"), icon = $("#pficon"), list = $("#pflist");
     if (!box || !r) return;
     state.preflight = r;

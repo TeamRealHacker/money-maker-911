@@ -197,6 +197,18 @@ def test_preflight_never_touches_the_config(tmp_path):
     assert cfg.to_dict() == before
 
 
+def test_preflight_estimates_target_space_for_a_batch(tmp_path, monkeypatch):
+    class Usage:
+        free = 50 * 1024 * 1024
+
+    monkeypatch.setattr(preflight.shutil, "disk_usage", lambda _: Usage())
+    cfg = MergeConfig(mode="glorp", export_resolution="4k", max_seconds=120)
+    res = preflight.check(cfg, str(tmp_path), ffmpeg_ok=True, count=10)
+    disk = [i for i in _items(res, "error") if i["area"] in ("Disk", "Working disk")]
+    assert disk and any("may need" in i["message"] for i in disk)
+    assert res["batch_count"] == 10 and res["estimated_mb"] > 0
+
+
 # ---------- CLI + entry point wiring ----------
 def test_main_py_routes_the_new_commands_to_the_cli():
     """main.py has an allowlist; a command missing from it silently opens the GUI instead."""

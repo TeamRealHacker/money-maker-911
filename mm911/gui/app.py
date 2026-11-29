@@ -385,8 +385,9 @@ class Api:
             LOG.error("open folder failed: %s", e)
 
     # ---------- preflight (would this render fail?) ----------
-    def preflight(self) -> dict:
+    def preflight(self, count: int = 1) -> dict:
         """Offline check of the current settings; the app shows it above the Render button."""
+        count = max(1, min(500, int(count or 1)))
         from .. import preflight as _pf
         from ..ffmpeg import ffmpeg_exe
         try:
@@ -394,7 +395,7 @@ class Api:
         except Exception:
             ff_ok = False
         try:
-            res = _pf.check(self._cfg, self._settings.get("output_dir", ""), ffmpeg_ok=ff_ok)
+            res = _pf.check(self._cfg, self._settings.get("output_dir", ""), ffmpeg_ok=ff_ok, count=count)
         except Exception as e:                       # never let a check block rendering
             LOG.error("preflight failed: %s", e)
             return {"items": [], "errors": 0, "warnings": 0, "ready": True, "summary": ""}
@@ -1345,6 +1346,10 @@ class Api:
     def render_one(self) -> bool:
         if self._busy:
             return False
+        pf = self.preflight(1)
+        if not pf.get("ready", True):
+            self._emit({"error": "Export not started: " + (pf.get("summary") or "fix the preflight warnings first")})
+            return False
         self._busy, self._stop = True, False
 
         def work():
@@ -1368,6 +1373,11 @@ class Api:
 
     def render_batch(self, count: int, randomize: bool, only_wins: bool) -> bool:
         if self._busy:
+            return False
+        count = max(1, min(500, int(count or 1)))
+        pf = self.preflight(count)
+        if not pf.get("ready", True):
+            self._emit({"error": "Export not started: " + (pf.get("summary") or "fix the preflight warnings first")})
             return False
         self._busy, self._stop = True, False
 

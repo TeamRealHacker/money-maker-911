@@ -45,6 +45,7 @@ nav a em{font-style:normal;font-size:10.5px;background:#F0F0F3;color:var(--mute)
 #ptext{font-size:12.5px;color:var(--mute);min-width:150px}
 /* inspector */
 .inspector{border-left:1px solid var(--line);background:#fff;overflow-y:auto;padding:10px 14px 20px}
+.inspecthead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 2px 9px;border-bottom:1px solid var(--line);margin-bottom:2px}.inspecthead b{display:block;font-size:15px;letter-spacing:-.2px}.inspecthead span{display:block;color:var(--mute);font-size:11px;margin-top:1px}.inspecthead button{white-space:nowrap}
 details{border-bottom:1px solid var(--line);padding:6px 0}
 summary{list-style:none;cursor:pointer;font-weight:600;font-size:13px;padding:8px 2px}
 summary::-webkit-details-marker{display:none}
@@ -111,6 +112,20 @@ input[type=text]:focus,select:focus{border-color:#c9c9cf;background:#fff}
 .glorp-note{font-size:12px;line-height:1.45;color:#536987;background:#eef5ff;border-radius:8px;padding:8px 9px;margin:2px 0 7px}
 .glorp-note b{color:#163d7a}
 .glorp-settings .primary{background:linear-gradient(180deg,#ff8a4d,#ed3f25);box-shadow:0 5px 14px rgba(237,63,37,.2)}
+/* Glorp has a first-class settings card rather than a hidden mode-only afterthought. */
+.glorp-panel{padding:9px 10px 11px;margin:0 -6px 10px;border-color:#c9d9ef;box-shadow:0 8px 22px rgba(34,82,132,.06)}
+.glorp-panel summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px}
+.sectiontag{font-style:normal;font-size:10px;font-weight:600;letter-spacing:.45px;text-transform:uppercase;color:#55739b;background:#e8f1fc;border-radius:20px;padding:3px 7px}
+.glorp-hero{display:grid;grid-template-columns:1fr auto;gap:2px 8px;background:linear-gradient(135deg,#edf6ff,#f7fbff);border:1px solid #d9e7f6;border-radius:9px;padding:9px 10px;margin:3px 0 9px;color:#3f5975}
+.glorp-hero b{font-size:12px;color:#173b72}.glorp-hero span{font-size:11px;line-height:1.35}.glorpreset{grid-row:1 / span 2;align-self:center;background:#fff;border:1px solid #c8d9ee;color:#2e5b8e;border-radius:8px;padding:6px 8px;font-size:11px;white-space:nowrap}
+.glorpreset:hover{background:#eef6ff}
+.glorp-subhead{font-size:10.5px;font-weight:700;letter-spacing:.65px;text-transform:uppercase;color:#6b83a0;border-top:1px solid #e4edf7;padding:9px 2px 2px;margin-top:4px}
+.glorp-songline{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:2px 1px 4px}.glorp-songline span{flex:1 1 120px;min-width:0;font-size:11px;color:#61758d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.glorp-footer{padding:8px 3px 0;line-height:1.4;word-break:normal}.glorp-footer b{color:#173b72}
+.sidepulse{margin:8px 2px 9px;padding:9px 9px 8px;background:linear-gradient(145deg,#f6faff,#fff);border:1px solid #dfe6ef;border-radius:12px;box-shadow:0 5px 16px rgba(22,37,56,.05)}
+.sidepulsehead{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.45px}.sidepulsehead b{font-size:11px;color:#21466f;text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidehook{font-size:11.5px;line-height:1.35;color:#3d4e62;padding:5px 0 7px;min-height:36px}.sideaudio{display:flex;align-items:center;gap:6px;color:#65778c;font-size:10.5px;border-top:1px solid #e7edf3;padding-top:6px}.sideaudio span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sideaudio i{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#c7cdd5}.sideaudio i.on{background:#2cbe72;box-shadow:0 0 0 3px rgba(44,190,114,.13)}
+.sideactions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}.sideactions button{padding:6px 5px;background:#fff;border:1px solid #dfe6ef;color:#33475d;font-size:11px;border-radius:8px}.sideactions button:first-child{grid-column:1/-1;background:#173b72;color:#fff;border-color:#173b72;font-weight:600}.sideactions button:hover{background:#eef5ff}.sideactions button:first-child:hover{background:#26588c}
 .row i.v{font-style:normal;font-size:11px;color:var(--mute);min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
 .row input[type=number]{width:70px;border:1px solid var(--line);border-radius:8px;padding:5px 7px;font:inherit;background:#FBFBFD}
 .row input[type=color]{width:26px;height:26px;border:0;padding:0;background:none;cursor:pointer;vertical-align:middle}

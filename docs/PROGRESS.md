@@ -1,6 +1,6 @@
 # Progress log
 
-- **2026-11-29** · 🔵 **Glorp Countdown**: a new dense-ring, audio-reactive mode (`mode: glorp`) with a midnight background, pale-blue hairline rings, orange/red dotted comet ball, 960 → 0 centre counter, opening waveform, chorus-sized ring cascade, final shatter particles and `which song next?`. The existing Music picker now has a dedicated **Add any song…** control in this mode; uploaded mp3/wav/m4a/ogg/flac audio drives the visual energy and is mixed into the export. Preset: `presets/glorp_countdown.json`; CLI overrides: `--glorp-rings`, `--counter-start`, `--visualizer`.
+- **2026-11-29** · 🔵 **Glorp Countdown**: the reference redesign now uses fine separated portrait arcs, a large dark central core, restrained blue/white/teal lighting and a strong irregular upper-left wedge instead of the old filled-in disc. It keeps the orange/red gravity comet, collision flashes, arbitrary-song waveform reaction, 960 → 0 counter, final shatter and exact `which song next?` ending. Glorp now has a first-class Settings panel with a reference-look reset and any-song picker; the export preflight estimates output/temp storage for the requested batch and blocks known no-space failures. Preset: `presets/glorp_countdown.json`.
 
 - **2026-11-26** · 🪐 v0.28.0 - Orbit 3D, a real perspective mode that renders as fast as the 2D ones (branch `arena/98416b43-money-maker-911`):
   - **🪐 Orbit 3D (`mm911/modes/orbit3d.py`, mode key `orbit3d`)**: a tunnel of hoops receding to a

@@ -268,17 +268,21 @@ class MergeConfig:
     export_audio: bool = True          # False = silent video
     audio_bitrate: int = 192           # kbps
     open_folder_after: bool = False
-    # 🔵 Glorp Countdown: dense audio-reactive rings driven by any uploaded song.
+    # 🔵 Glorp Countdown: separated audio-reactive portrait arcs driven by any uploaded song.
     # The mode intentionally has its own visual language rather than inheriting the palette / merge look.
-    glorp_rings: int = 160             # tightly packed rings (24-320)
+    glorp_rings: int = 96              # separated hairline rings; the gap, not density, carries the motion
     glorp_counter_start: int = 960     # the large centre counter, reaches exactly 0
     glorp_duration: float = 49.0       # fallback duration when no song is attached
     glorp_follow_song: bool = True     # use the uploaded song length (capped at 180 s)
-    glorp_inner_radius: float = 82.0
-    glorp_outer_radius: float = 516.0
-    glorp_ring_thickness: float = 1.35
-    glorp_gap_deg: float = 27.0
-    glorp_gap_jitter: float = 10.0
+    glorp_center_y: float = 0.505      # centred portrait framing from the visual reference
+    glorp_inner_radius: float = 225.0
+    glorp_outer_radius: float = 1050.0 # the field runs beyond the portrait edges
+    glorp_ring_thickness: float = 1.25
+    glorp_gap_deg: float = 34.0        # each ring has a readable opening
+    glorp_gap_jitter: float = 4.0       # slight width variation, not random placement
+    glorp_gap_angle_deg: float = 120.0  # opening axis in renderer coordinates (visible outer edge is upper-left)
+    glorp_gap_spread_deg: float = 60.0   # the opening sweeps from upper-left toward the inner top
+    glorp_gap_wobble_deg: float = 9.0   # controlled irregularity along that wedge
     glorp_spin: float = 18.0           # inner ring degrees / second
     glorp_spin_step: float = 0.018
     glorp_alternate: bool = True
@@ -286,18 +290,21 @@ class MergeConfig:
     glorp_ball_speed: float = 720.0
     glorp_gravity: float = 1350.0
     glorp_bounce: float = 0.92
-    glorp_ring_glow: float = 0.8
-    glorp_visualizer: float = 1.0      # jagged gap waveform response to song energy
+    glorp_ring_glow: float = 0.42
+    glorp_ring_brightness: float = 0.93
+    glorp_visualizer: float = 0.68     # overall audio response
+    glorp_gap_wave: float = 0.58       # jagged waveform only around gap lips
+    glorp_wave_points: int = 12
     glorp_ball_glow: float = 1.0
     glorp_trail: int = 15
-    glorp_core_radius: float = 108.0
-    glorp_counter_size: int = 126
+    glorp_core_radius: float = 210.0
+    glorp_counter_size: int = 108
     glorp_counter_color: str = "#F5F8FF"
     glorp_watermark: str = "glorpsim"
     glorp_watermark_seconds: float = 2.8
-    glorp_watermark_y: float = 0.605
+    glorp_watermark_y: float = 0.465
     glorp_final_text: str = "which song next?"
-    glorp_final_y: float = 0.86
+    glorp_final_y: float = 0.88
     glorp_particle_amount: float = 1.0
     glorp_auto_clear: bool = True     # assist keeps every song / seed winnable
     glorp_big_drop_at: float = 0.59   # fraction of the song: the chorus-sized cascade
@@ -590,6 +597,18 @@ class MergeConfig:
             except (TypeError, ValueError, OverflowError):
                 continue
             known[k] = v
+        # The first Glorp release saved a compact filled-disc look. Old settings files do not have
+        # the wedge controls, so migrate their visual fields to the reference composition while
+        # preserving the user's song, text and timing choices.
+        if known.get("mode") == "glorp" and "glorp_gap_angle_deg" not in d:
+            reference_fields = (
+                "glorp_rings", "glorp_center_y", "glorp_inner_radius", "glorp_outer_radius",
+                "glorp_ring_thickness", "glorp_gap_deg", "glorp_gap_jitter", "glorp_gap_angle_deg",
+                "glorp_gap_spread_deg", "glorp_gap_wobble_deg", "glorp_ring_glow",
+                "glorp_ring_brightness", "glorp_visualizer", "glorp_gap_wave", "glorp_wave_points",
+                "glorp_core_radius", "glorp_counter_size", "glorp_watermark_y",
+            )
+            known.update({k: getattr(base, k) for k in reference_fields})
         try:
             cfg = cls(**known)
         except TypeError:
@@ -700,11 +719,15 @@ class MergeConfig:
         self.glorp_rings = max(24, min(320, int(self.glorp_rings)))
         self.glorp_counter_start = max(1, min(999999, int(self.glorp_counter_start)))
         self.glorp_duration = max(3.0, min(180.0, float(self.glorp_duration)))
-        self.glorp_inner_radius = max(40.0, min(420.0, float(self.glorp_inner_radius)))
-        self.glorp_outer_radius = max(self.glorp_inner_radius + 20.0, min(900.0, float(self.glorp_outer_radius)))
+        self.glorp_center_y = max(0.30, min(0.76, float(self.glorp_center_y)))
+        self.glorp_inner_radius = max(40.0, min(520.0, float(self.glorp_inner_radius)))
+        self.glorp_outer_radius = max(self.glorp_inner_radius + 20.0, min(1400.0, float(self.glorp_outer_radius)))
         self.glorp_ring_thickness = max(0.6, min(12.0, float(self.glorp_ring_thickness)))
         self.glorp_gap_deg = max(8.0, min(120.0, float(self.glorp_gap_deg)))
         self.glorp_gap_jitter = max(0.0, min(45.0, float(self.glorp_gap_jitter)))
+        self.glorp_gap_angle_deg = max(-180.0, min(180.0, float(self.glorp_gap_angle_deg)))
+        self.glorp_gap_spread_deg = max(0.0, min(180.0, float(self.glorp_gap_spread_deg)))
+        self.glorp_gap_wobble_deg = max(0.0, min(45.0, float(self.glorp_gap_wobble_deg)))
         self.glorp_spin = max(-180.0, min(180.0, float(self.glorp_spin)))
         self.glorp_spin_step = max(-0.2, min(0.2, float(self.glorp_spin_step)))
         self.glorp_ball_radius = max(5.0, min(60.0, float(self.glorp_ball_radius)))
@@ -712,12 +735,17 @@ class MergeConfig:
         self.glorp_gravity = max(0.0, min(6000.0, float(self.glorp_gravity)))
         self.glorp_bounce = max(0.1, min(1.4, float(self.glorp_bounce)))
         self.glorp_ring_glow = max(0.0, min(1.0, float(self.glorp_ring_glow)))
+        self.glorp_ring_brightness = max(0.1, min(1.5, float(self.glorp_ring_brightness)))
         self.glorp_visualizer = max(0.0, min(2.0, float(self.glorp_visualizer)))
+        self.glorp_gap_wave = max(0.0, min(2.0, float(self.glorp_gap_wave)))
+        self.glorp_wave_points = max(8, min(48, int(self.glorp_wave_points)))
         self.glorp_ball_glow = max(0.0, min(2.0, float(self.glorp_ball_glow)))
         self.glorp_trail = max(0, min(60, int(self.glorp_trail)))
-        self.glorp_core_radius = max(40.0, min(260.0, float(self.glorp_core_radius)))
+        self.glorp_core_radius = max(40.0, min(300.0, float(self.glorp_core_radius)))
         self.glorp_counter_size = max(24, min(300, int(self.glorp_counter_size)))
         self.glorp_watermark_seconds = max(0.0, min(10.0, float(self.glorp_watermark_seconds)))
+        self.glorp_watermark_y = max(0.30, min(0.80, float(self.glorp_watermark_y)))
+        self.glorp_final_y = max(0.60, min(0.98, float(self.glorp_final_y)))
         self.glorp_particle_amount = max(0.0, min(4.0, float(self.glorp_particle_amount)))
         self.glorp_big_drop_at = max(0.2, min(0.85, float(self.glorp_big_drop_at)))
         self.escape_rings = max(1, min(30, int(self.escape_rings)))
