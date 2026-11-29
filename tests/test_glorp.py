@@ -9,6 +9,8 @@ import numpy as np
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
+import pygame  # noqa: E402
+
 from mm911.config import MergeConfig  # noqa: E402
 from mm911.modes.glorp import GlorpSim  # noqa: E402
 from mm911.modes.registry import MODES, renderer_for, sim_for  # noqa: E402
@@ -68,11 +70,27 @@ def test_glorp_keeps_the_whole_ball_inside_the_field():
         sim.step(1 / 30)
         p = sim.ball.body.position
         d = math.hypot(p.x - sim.cx, p.y - sim.cy)
-        margin = sim.ball.radius * 1.25 + cfg.glorp_ring_thickness
+        margin = max(sim.ball.radius * 3.0 + cfg.glorp_ring_thickness + 8.0,
+                     sim.ball.radius * 1.25 + cfg.glorp_ring_thickness)
         assert d + sim.ball.radius <= cfg.glorp_outer_radius + 1e-6
         assert d >= cfg.glorp_core_radius + sim.ball.radius - 1e-6
         assert margin - 1e-6 <= p.x <= cfg.width - margin + 1e-6
         assert margin - 1e-6 <= p.y <= cfg.height - margin + 1e-6
+
+
+def test_glorp_music_changes_the_rendered_picture():
+    cfg = MergeConfig(mode="glorp", glorp_rings=32)
+    quiet = GlorpSim(cfg, seed=8)
+    loud = GlorpSim(cfg, seed=8)
+    quiet._energy = lambda t=None: 0.04
+    loud._energy = lambda t=None: 1.0
+    quiet_render = renderer_for(cfg, 0.25)
+    loud_render = renderer_for(cfg, 0.25)
+    quiet_frame = pygame.surfarray.array3d(quiet_render.draw(quiet)).copy()
+    loud_frame = pygame.surfarray.array3d(loud_render.draw(loud)).copy()
+    quiet_render.close()
+    loud_render.close()
+    assert np.abs(loud_frame.astype(np.int16) - quiet_frame.astype(np.int16)).sum() > 1000
 
 
 def test_old_glorp_saved_look_migrates_without_losing_music():

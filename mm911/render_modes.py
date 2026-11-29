@@ -1240,8 +1240,23 @@ class GlorpRenderer:
 
     def _draw_core(self, sim) -> None:
         cfg, sc, S = self.cfg, self.scale, self.surface
-        loud = min(1.0, sim.audio_energy * 0.78 + sim.audio_bass * 0.32)
+        energy = sim.audio_energy
+        bass = sim.audio_bass
+        loud = min(1.0, energy * 0.68 + bass * 0.42)
         r = cfg.glorp_core_radius * sc
+        # A restrained beat halo makes the uploaded song unmistakable even when the comet is near
+        # an edge. It breathes outside the core, then the opaque centre keeps the countdown legible.
+        halo_r = r + (12.0 + 34.0 * loud) * sc
+        halo = pygame.Surface((int(2 * halo_r + 12 * sc), int(2 * halo_r + 12 * sc)), pygame.SRCALPHA)
+        hc = halo.get_width() // 2
+        halo_col = self._mix((42, 119, 196), (105, 228, 239), loud)
+        for q in range(7, 0, -1):
+            rr = int(r + (halo_r - r) * q / 7.0)
+            alpha = int((3.0 + 17.0 * loud) * (8 - q) / 7.0)
+            pygame.draw.circle(halo, (*halo_col, max(2, alpha)), (hc, hc), rr,
+                               max(1, int((1.0 + 1.5 * loud) * sc)))
+        S.blit(halo, (int(self.cx - hc), int(self.cy - hc)))
+
         # Opaque core sits on top of the inner rings, matching the reference's dark centrepiece.
         core = pygame.Surface((int(2 * r + 18 * sc), int(2 * r + 18 * sc)), pygame.SRCALPHA)
         c = core.get_width() // 2

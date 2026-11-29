@@ -395,8 +395,10 @@ class GlorpSim:
         # The mathematical outer ring intentionally extends beyond a portrait frame. Add a
         # rectangular screen guard as well: otherwise a perfectly valid radial trajectory can put
         # the comet and its glow behind the video's left or right edge before the next bounce.
-        # Leave room for the audio pulse in GlorpRenderer as well as the base orb and hairline.
-        frame_margin = self.ball.radius * 1.25 + self.cfg.glorp_ring_thickness
+        # Leave a comfortable edge cushion for the audio pulse, base orb, hairline and a few
+        # trail dots; a barely-visible orb touching the crop still reads as a rendering bug.
+        frame_margin = max(self.ball.radius * 3.0 + self.cfg.glorp_ring_thickness + 8.0,
+                           self.ball.radius * 1.25 + self.cfg.glorp_ring_thickness)
         left, right = frame_margin, self.cfg.width - frame_margin
         top, bottom = frame_margin, self.cfg.height - frame_margin
         p = self.ball.body.position
